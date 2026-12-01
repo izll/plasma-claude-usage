@@ -528,6 +528,8 @@ Item {
                 font.pixelSize: Kirigami.Theme.defaultFont.pixelSize * 1.25
             }
 
+            ServiceStatusDot {}
+
             Item { Layout.fillWidth: true }
 
             Rectangle {

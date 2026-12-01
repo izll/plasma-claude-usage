@@ -1533,6 +1533,7 @@ PlasmoidItem {
                             font.bold: true
                             font.pixelSize: Kirigami.Theme.defaultFont.pixelSize * 1.3
                         }
+                        ServiceStatusDot {}
                         Item { Layout.fillWidth: true }
                         Rectangle {
                             Layout.preferredWidth: classicPlanLabel.implicitWidth + Kirigami.Units.smallSpacing * 2
@@ -2010,6 +2011,9 @@ PlasmoidItem {
     readonly property int serviceMaxAgeMs: Math.max(1800000, Math.max(Plasmoid.configuration.refreshInterval || 5, 1) * 180000)
     readonly property bool serviceProblem: Plasmoid.configuration.enableStatusCheck !== false
         && root.serviceIssues.length > 0
+        && root.nowTick - root.serviceCheckedAt <= root.serviceMaxAgeMs
+    readonly property bool serviceStatusKnown: Plasmoid.configuration.enableStatusCheck !== false
+        && root.serviceCheckedAt > 0
         && root.nowTick - root.serviceCheckedAt <= root.serviceMaxAgeMs
     readonly property bool serviceOutage: root.serviceProblem && root.serviceIssues.some(function(c) {
         return c.status === "partial_outage" || c.status === "major_outage"
