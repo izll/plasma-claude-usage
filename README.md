@@ -9,20 +9,21 @@ A KDE Plasma 6 widget that displays your Claude Code usage statistics in the tas
 - **3 Panel Styles**: Ring (anti-aliased progress rings), Text (percentage + dot), Bar (vertical bars with time marker)
   ![Panel](screenshots/panel.png)
 - **Panel Customization**: Metrics size (100–300%), ring center (percent, Claude logo, or logo + percent) with adjustable logo size, 5h/7d window labels, panel margin and icon size
+- **Show Remaining**: Optionally show how much of each limit is left instead of how much is used
 - **Time-Proportional Coloring**: Colors based on elapsed time vs usage ratio (configurable, can switch to fixed 50/80/100% thresholds)
 - **Card Popup**: Modern card-based popup with configurable card order and visibility (via settings)
   - Account info, session & weekly usage rings, per-model breakdown, extra usage, token stats, trend chart, installations, quick links
 - **Classic Popup**: Traditional layout with progress bars (switchable in settings)
 - **Desktop Notifications**: Alerts when usage crosses thresholds (50/80/95% session, 95% weekly, quota reset)
 - **Update Checker**: Orange dot on panel icon when a new Claude Code version is available
-- **Claude Service Status**: A card in the popup and a red dot on the panel icon while Claude Code or the Claude API is degraded or down on [status.claude.com](https://status.claude.com) (can be turned off)
+- **Claude Service Status**: A status dot in the popup header (green when operational), plus a card in the popup and a red dot on the panel icon while Claude Code or the Claude API is degraded or down on [status.claude.com](https://status.claude.com) (can be turned off)
 - **Widget Update Notice**: Green badge in the popup when a newer version of the widget is on the KDE Store, opening "Get New Widgets"
 - **Process Visibility**: Hide widget or usage when Claude is not running
 - **Configurable Refresh**: Default 5 min polling (adjustable in settings)
 - **Smart Rate Limit Handling**: Uses `retry-after` header, exponential backoff, and token watcher for automatic recovery
 - **Local Cache**: Remembers last data on restart (up to 24h)
 - **Stale Detection**: Widget dims when data is outdated
-- **Error Handling**: Clear messages when not logged in, token expired, or rate limited
+- **Error Handling**: Clear messages when not logged in, the sign-in expired (with a Sign in button), Claude Code is not installed, the token expired, or rate limited
 - **Custom API Support**: Optional proxy/gateway with custom base URL and API key
 - **Proxy Support**: Optional HTTP, HTTPS or SOCKS5 proxy for the widget's own requests (Account tab)
 - **Custom Credentials Location**: Point the widget at another `.credentials.json` or Claude config folder
@@ -173,6 +174,7 @@ claude-usage-widget/
 │   │   ├── UsageRing.qml      # Anti-aliased progress ring component
 │   │   ├── CacheStore.qml     # Usage cache in LocalStorage (SQLite)
 │   │   ├── ServiceStatusCard.qml # status.claude.com problem card
+│   │   ├── ServiceStatusDot.qml  # status dot in the popup header
 │   │   ├── ModelRow.qml       # Model breakdown row component
 │   │   ├── TrendChart.qml     # 7-day trend chart component
 │   │   ├── configGeneral.qml  # Settings: General tab
