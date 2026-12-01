@@ -8,6 +8,8 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
 
 KCM.SimpleKCM {
     id: configPage
@@ -32,6 +34,14 @@ KCM.SimpleKCM {
 
     readonly property bool ringStyle: (cfg_panelStyle || "ring") === "ring"
     readonly property bool logoInRing: ringStyle && (cfg_ringCenter || "percent").indexOf("logo") === 0
+    readonly property bool onPanel: [PlasmaCore.Types.TopEdge, PlasmaCore.Types.BottomEdge,
+        PlasmaCore.Types.LeftEdge, PlasmaCore.Types.RightEdge].indexOf(Plasmoid.location) >= 0
+
+    header: Kirigami.InlineMessage {
+        visible: !configPage.onPanel
+        type: Kirigami.MessageType.Information
+        text: tr("These options apply only when the widget is in a panel.")
+    }
 
     // Translation helper
     Translations {

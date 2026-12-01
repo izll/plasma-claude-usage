@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Settings: the Panel tab shows a note that its options apply only when the widget is in a panel, since a widget on the desktop shows the popup content instead. The controls stay enabled, so the settings can be prepared and still apply when the widget is moved back to a panel ([#37](https://github.com/izll/plasma-claude-usage/issues/37))
+
 ## [2.7.0] - 2026-12-01
 
 ### Added
