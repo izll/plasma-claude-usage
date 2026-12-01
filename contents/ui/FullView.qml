@@ -28,7 +28,8 @@ Item {
 
 
     readonly property string statusText: {
-        if (root.lastSuccessTime <= 0) return i18n.tr("Loading...")
+        // An error with nothing loaded yet is shown by its card, not as "Loading..."
+        if (root.lastSuccessTime <= 0) return root.errorMsg !== "" && !root.isLoading ? "" : i18n.tr("Loading...")
         var ago = Math.max(0, Math.floor((full.footerNow - root.lastSuccessTime) / 1000))
         var duration
         if (ago < 60) duration = ago + "s"
@@ -595,7 +596,7 @@ Item {
 
                         PlasmaComponents.Label {
                             Layout.fillWidth: true
-                            text: "⚠ " + root.errorMsg
+                            text: "⚠ " + root.errorTitle
                             color: Kirigami.Theme.negativeTextColor
                             font.bold: true
                             wrapMode: Text.WordWrap
@@ -613,10 +614,16 @@ Item {
                         }
                         PlasmaComponents.Button {
                             // claude can't be pointed at a standalone credentials file
-                            visible: root.signedOut && !root.baseUrl && !root.standaloneCredsFile
+                            visible: root.signedOut && !root.baseUrl && !root.standaloneCredsFile && !root.claudeCliMissing
                             text: i18n.tr("Sign in")
                             icon.name: "utilities-terminal"
                             onClicked: root.launchInTerminal("claude auth login")
+                        }
+                        PlasmaComponents.Button {
+                            visible: root.signedOut && root.showCliMissing
+                            text: i18n.tr("Install Claude Code")
+                            icon.name: "internet-web-browser"
+                            onClicked: Qt.openUrlExternally(root.claudeInstallUrl)
                         }
                     }
                 }
@@ -660,9 +667,16 @@ Item {
                         }
 
                         PlasmaComponents.Button {
+                            visible: !root.claudeCliMissing
                             text: i18n.tr("Open Claude")
                             icon.name: "utilities-terminal"
                             onClicked: root.launchInTerminal("claude")
+                        }
+                        PlasmaComponents.Button {
+                            visible: root.claudeCliMissing
+                            text: i18n.tr("Install Claude Code")
+                            icon.name: "internet-web-browser"
+                            onClicked: Qt.openUrlExternally(root.claudeInstallUrl)
                         }
                     }
                 }

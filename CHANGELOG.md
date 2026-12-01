@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings: the combo boxes (process visibility, panel style, layout, ring centre, panel icon, popup style) wrote their setting on every index change, including while the page was being created ("Binding loop detected for property currentIndex" in the log). They now write only when the user picks an entry ([#40](https://github.com/izll/plasma-claude-usage/pull/40), thanks @OmenDjinn)
 - **"Fully hide widget" on the desktop**: panels and the system tray honour it, the desktop did not, so a desktop widget stayed visible while Claude was not running. Its content and background are hidden there now ([#38](https://github.com/izll/plasma-claude-usage/pull/38), thanks @threechord82)
 - A sign-in that ends while the widget waits out a rate limit now shows "Sign-in expired" and the Sign in button instead of the rate-limit state
+- **Claude Code CLI not installed**: with only the desktop app installed, the widget showed "New login required", the footer stayed on "Loading..." forever, and "Open Claude" opened a terminal with `claude: command not found`. It now says "Claude Code not installed", explains that the widget needs it, and offers an "Install Claude Code" button (the setup guide) instead of the terminal buttons. It notices the installation within 5 minutes. The footer no longer says "Loading..." once an error is known ([#36](https://github.com/izll/plasma-claude-usage/issues/36), thanks @igorgbr)
 
 ## [2.6.1] - 2026-11-04
 

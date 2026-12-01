@@ -107,7 +107,41 @@ PlasmoidItem {
         root.loginEndedReason = ""
     }
 
-    readonly property string signInHint: i18n.tr("Sign in to Claude Code to see usage. The desktop app's sign-in is separate.")
+    readonly property string signInHint: root.showCliMissing
+        ? i18n.tr("This widget shows Claude Code's usage. Install Claude Code and sign in to it; the desktop app's sign-in is separate.")
+        : i18n.tr("Sign in to Claude Code to see usage. The desktop app's sign-in is separate.")
+    // Shown instead of errorMsg while signed out without the Claude Code CLI
+    readonly property string errorTitle: root.signedOut && root.showCliMissing
+        ? i18n.tr("Claude Code not installed") : root.errorMsg
+
+    // Claude Code CLI on PATH, looked up through a login shell like the
+    // terminal buttons use. Checked at startup and, while it is missing,
+    // every 5 minutes, so installing it is noticed without a restart. An
+    // existing sign-in is read without the CLI, but signing in and the
+    // terminal buttons need it.
+    property bool cliChecked: false
+    property bool claudeCliMissing: false
+    readonly property bool showCliMissing: root.claudeCliMissing && !root.baseUrl
+    readonly property string claudeInstallUrl: "https://code.claude.com/docs/en/setup"
+
+    Plasma5Support.DataSource {
+        id: cliChecker
+        engine: "executable"
+        interval: 300000
+        connectedSources: !root.cliChecked || root.claudeCliMissing
+            ? ["bash -lc 'command -v claude' 2>/dev/null"] : []
+
+        // Both flags feed connectedSources, so they change after the
+        // delivery (see tokenWatcher).
+        onNewData: function(sourceName, data) {
+            var missing = (data["stdout"] || "").trim() === ""
+            if (missing && !root.claudeCliMissing) console.log("Claude Usage: Claude Code CLI not found on PATH")
+            Qt.callLater(function() {
+                root.cliChecked = true
+                root.claudeCliMissing = missing
+            })
+        }
+    }
 
     // v2.0: dynamic model breakdown, trend history, account email, update check
     property var modelUsage: []
@@ -1560,7 +1594,7 @@ PlasmoidItem {
 
                             PlasmaComponents.Label {
                                 Layout.fillWidth: true
-                                text: "⚠ " + root.errorMsg
+                                text: "⚠ " + root.errorTitle
                                 color: Kirigami.Theme.negativeTextColor
                                 font.bold: true
                                 wrapMode: Text.WordWrap
@@ -1578,10 +1612,16 @@ PlasmoidItem {
                             }
                             PlasmaComponents.Button {
                                 // claude can't be pointed at a standalone credentials file
-                                visible: root.signedOut && !root.baseUrl && !root.standaloneCredsFile
+                                visible: root.signedOut && !root.baseUrl && !root.standaloneCredsFile && !root.claudeCliMissing
                                 text: i18n.tr("Sign in")
                                 icon.name: "utilities-terminal"
                                 onClicked: root.launchInTerminal("claude auth login")
+                            }
+                            PlasmaComponents.Button {
+                                visible: root.signedOut && root.showCliMissing
+                                text: i18n.tr("Install Claude Code")
+                                icon.name: "internet-web-browser"
+                                onClicked: Qt.openUrlExternally(root.claudeInstallUrl)
                             }
                         }
                     }
@@ -1626,9 +1666,16 @@ PlasmoidItem {
                             }
 
                             PlasmaComponents.Button {
+                                visible: !root.claudeCliMissing
                                 text: i18n.tr("Open Claude")
                                 icon.name: "utilities-terminal"
                                 onClicked: root.launchInTerminal("claude")
+                            }
+                            PlasmaComponents.Button {
+                                visible: root.claudeCliMissing
+                                text: i18n.tr("Install Claude Code")
+                                icon.name: "internet-web-browser"
+                                onClicked: Qt.openUrlExternally(root.claudeInstallUrl)
                             }
                         }
                     }
@@ -1756,7 +1803,8 @@ PlasmoidItem {
                     RowLayout {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
-                            text: root.lastUpdate !== "" ? i18n.tr("Updated:") + " " + root.lastUpdate : i18n.tr("Loading...")
+                            text: root.lastUpdate !== "" ? i18n.tr("Updated:") + " " + root.lastUpdate
+                                : (root.errorMsg !== "" && !root.isLoading ? "" : i18n.tr("Loading..."))
                             font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             color: Kirigami.Theme.disabledTextColor
                         }
@@ -2205,7 +2253,7 @@ PlasmoidItem {
     toolTipMainText: i18n.tr("Claude Usage")
     toolTipSubText: {
         if (!root.metricsVisible)
-            return root.signedOut && !root.baseUrl ? root.errorMsg + " - " + root.signInHint : root.errorMsg
+            return root.signedOut && !root.baseUrl ? root.errorTitle + " - " + root.signInHint : root.errorMsg
         var parts = []
         if (Plasmoid.configuration.showSession !== false) {
             var sessionStr = i18n.tr("Session (5hr)") + ": " + Math.round(root.sessionUsagePercent) + "%"
