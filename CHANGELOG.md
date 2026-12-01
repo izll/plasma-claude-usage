@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Popup layout loop (100% CPU, popup stops responding, memory grows)**: the content was made narrower while the scroll bar was visible. With wrapping text (the "Values under 5 min" warning) the narrower content could fit again, which hid the bar, widened the content and made it overflow again, without end. The content width no longer follows the bar: "Scrollable content" always keeps the strip free, otherwise the bar lies over the edge in the rare case it shows. Both popup styles.
+- Settings: the combo boxes (process visibility, panel style, layout, ring centre, panel icon, popup style) wrote their setting on every index change, including while the page was being created ("Binding loop detected for property currentIndex" in the log). They now write only when the user picks an entry.
 
 ## [2.6.1] - 2026-11-04
 
