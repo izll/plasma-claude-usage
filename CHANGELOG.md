@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Show remaining instead of used** (General tab → Display): the panel, the popup and the tooltip show how much of each limit is left (e.g. 47% instead of 53%), with the elapsed-time marker flipped to match. Colours, alerts and the trend still follow the usage. Extra usage (a spend limit) is not flipped (requested in izll/plasma-codex-usage#1, thanks @26adriano)
+
 - **A missing or expired Claude Code sign-in is shown as such.** When the credentials file holds no access token (never signed in, signed out, or the sign-in ended: Claude Code then leaves `"loginEnded": "time_limit"` next to an empty token), the popup says "Sign-in expired" or "Not logged in", explains that the desktop app's sign-in is separate, and has a **Sign in** button that runs `claude auth login` in a terminal. A notification is sent once when a working sign-in ends. While signed out the credentials file is checked every 30 seconds, so usage comes back by itself after signing in ([#41](https://github.com/izll/plasma-claude-usage/pull/41), thanks @OmenDjinn)
 
 ### Fixed

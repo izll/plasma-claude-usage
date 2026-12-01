@@ -106,6 +106,10 @@
             <label>Process check interval in seconds</label>
             <default>30</default>
         </entry>
+        <entry name="showRemaining" type="Bool">
+            <label>Show the remaining part of each limit instead of the used part</label>
+            <default>false</default>
+        </entry>
         <entry name="usageCache" type="String">
             <label>Last usage data (internal cache, JSON)</label>
             <default></default>

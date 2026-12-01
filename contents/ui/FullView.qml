@@ -190,9 +190,9 @@ Item {
                     UsageRing {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.preferredWidth: full.ringSize; Layout.preferredHeight: full.ringSize
-                        percent: root.sessionUsagePercent
+                        percent: root.shown(root.sessionUsagePercent)
                         ringColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
-                        markerRel: root.useTimeAware && root.sessionTimePct >= 0 ? root.sessionTimePct / 100 : -1
+                        markerRel: root.useTimeAware && root.sessionTimePct >= 0 ? root.shownTime(root.sessionTimePct) / 100 : -1
                         lineWidth: full.ringLineWidth; showPercentSign: true; fontScale: 0.22
                     }
                     PlasmaComponents.Label {
@@ -228,9 +228,9 @@ Item {
                     UsageRing {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.preferredWidth: full.ringSize; Layout.preferredHeight: full.ringSize
-                        percent: root.weeklyUsagePercent
+                        percent: root.shown(root.weeklyUsagePercent)
                         ringColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
-                        markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.weeklyTimePct / 100 : -1
+                        markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.shownTime(root.weeklyTimePct) / 100 : -1
                         lineWidth: full.ringLineWidth; showPercentSign: true; fontScale: 0.22
                     }
                     PlasmaComponents.Label {
@@ -278,7 +278,7 @@ Item {
                     delegate: ModelRow {
                         required property var modelData
                         label: root.modelUsage.length > 0 ? modelData.name : modelData.label
-                        percent: modelData.percent
+                        percent: root.shown(modelData.percent)
                         barColor: (root.modelUsage.length > 0 && modelData.key === "fable")
                             ? "#D97757" : root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
                         barHeight: full.barHeight

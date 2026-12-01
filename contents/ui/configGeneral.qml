@@ -20,6 +20,7 @@ KCM.SimpleKCM {
     property bool cfg_checkWidgetUpdates
     property bool cfg_enableStatusCheck
     property bool cfg_useTimeAwareColors
+    property bool cfg_showRemaining
     property string cfg_processVisibility
     property int cfg_processCheckInterval
 
@@ -204,6 +205,18 @@ KCM.SimpleKCM {
             text: tr("Time-proportional warnings")
             checked: cfg_useTimeAwareColors
             onCheckedChanged: cfg_useTimeAwareColors = checked
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: tr("Display")
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: tr("Percentages:")
+            text: tr("Show remaining instead of used")
+            checked: cfg_showRemaining
+            onToggled: cfg_showRemaining = checked
         }
 
         Kirigami.Separator {

@@ -1225,7 +1225,7 @@ PlasmoidItem {
                         }
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
-                            text: Math.round(root.sessionUsagePercent) + "%"
+                            text: Math.round(root.shown(root.sessionUsagePercent)) + "%"
                             color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
                             font.bold: true
                         }
@@ -1239,14 +1239,14 @@ PlasmoidItem {
                         border.color: Kirigami.Theme.disabledTextColor
                         border.width: 1
                         Rectangle {
-                            width: parent.width * Math.min(root.sessionUsagePercent / 100, 1)
+                            width: parent.width * Math.min(root.shown(root.sessionUsagePercent) / 100, 1)
                             height: parent.height
                             radius: root.classicBarHeight / 2
                             color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
                         }
                         Rectangle {
                             visible: root.useTimeAware && root.sessionTimePct >= 0
-                            x: parent.width * Math.min(root.sessionTimePct / 100, 1) - width / 2
+                            x: parent.width * Math.min(root.shownTime(root.sessionTimePct) / 100, 1) - width / 2
                             y: -Math.round(2 * root.metricsScale)
                             width: Math.max(2, Math.round(2 * root.metricsScale))
                             height: parent.height + Math.round(4 * root.metricsScale)
@@ -1275,7 +1275,7 @@ PlasmoidItem {
                         }
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
-                            text: Math.round(root.weeklyUsagePercent) + "%"
+                            text: Math.round(root.shown(root.weeklyUsagePercent)) + "%"
                             color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
                             font.bold: true
                         }
@@ -1289,14 +1289,14 @@ PlasmoidItem {
                         border.color: Kirigami.Theme.disabledTextColor
                         border.width: 1
                         Rectangle {
-                            width: parent.width * Math.min(root.weeklyUsagePercent / 100, 1)
+                            width: parent.width * Math.min(root.shown(root.weeklyUsagePercent) / 100, 1)
                             height: parent.height
                             radius: root.classicBarHeight / 2
                             color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
                         }
                         Rectangle {
                             visible: root.useTimeAware && root.weeklyTimePct >= 0
-                            x: parent.width * Math.min(root.weeklyTimePct / 100, 1) - width / 2
+                            x: parent.width * Math.min(root.shownTime(root.weeklyTimePct) / 100, 1) - width / 2
                             y: -Math.round(2 * root.metricsScale)
                             width: Math.max(2, Math.round(2 * root.metricsScale))
                             height: parent.height + Math.round(4 * root.metricsScale)
@@ -1345,14 +1345,14 @@ PlasmoidItem {
                             border.color: Kirigami.Theme.disabledTextColor
                             border.width: 1
                             Rectangle {
-                                width: parent.width * Math.min(modelData.percent / 100, 1)
+                                width: parent.width * Math.min(root.shown(modelData.percent) / 100, 1)
                                 height: parent.height
                                 radius: parent.radius
                                 color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
                             }
                         }
                         PlasmaComponents.Label {
-                            text: Math.round(modelData.percent) + "%"
+                            text: Math.round(root.shown(modelData.percent)) + "%"
                             Layout.preferredWidth: 40
                             horizontalAlignment: Text.AlignRight
                         }
@@ -2129,6 +2129,18 @@ PlasmoidItem {
             + "else xdg-open https://store.kde.org/p/" + root.storeProductId + "; fi >/dev/null 2>&1 &'")
     }
 
+    // "Show remaining instead of used" (General tab). Only what is drawn flips;
+    // colours, alerts and the trend keep working on the usage itself.
+    readonly property bool showRemaining: Plasmoid.configuration.showRemaining === true
+    function shown(percent) {
+        return root.showRemaining ? Math.max(0, 100 - percent) : percent
+    }
+    // The elapsed-time marker flips with the bar, so the two still compare
+    function shownTime(timePct) {
+        return root.showRemaining && timePct >= 0 ? 100 - Math.min(timePct, 100) : timePct
+    }
+    readonly property string percentSuffix: root.showRemaining ? " " + i18n.tr("left") : ""
+
     function isNewerVersion(a, b) {
         var pa = a.split(".").map(Number)
         var pb = b.split(".").map(Number)
@@ -2256,20 +2268,20 @@ PlasmoidItem {
             return root.signedOut && !root.baseUrl ? root.errorTitle + " - " + root.signInHint : root.errorMsg
         var parts = []
         if (Plasmoid.configuration.showSession !== false) {
-            var sessionStr = i18n.tr("Session (5hr)") + ": " + Math.round(root.sessionUsagePercent) + "%"
+            var sessionStr = i18n.tr("Session (5hr)") + ": " + Math.round(root.shown(root.sessionUsagePercent)) + "%" + root.percentSuffix
             var sessionRemaining = formatTimeRemaining(root.sessionResetTime)
             if (sessionRemaining) sessionStr += " (" + sessionRemaining + ")"
             parts.push(sessionStr)
         }
         if (Plasmoid.configuration.showWeekly !== false) {
-            var weeklyStr = i18n.tr("Weekly (7day)") + ": " + Math.round(root.weeklyUsagePercent) + "%"
+            var weeklyStr = i18n.tr("Weekly (7day)") + ": " + Math.round(root.shown(root.weeklyUsagePercent)) + "%" + root.percentSuffix
             var weeklyRemaining = formatTimeRemaining(root.weeklyResetTime)
             if (weeklyRemaining) weeklyStr += " (" + weeklyRemaining + ")"
             parts.push(weeklyStr)
         }
         for (var i = 0; i < root.modelLimits.length; i++) {
             if (root.isModelShownInPanel(root.modelLimits[i].label))
-                parts.push(root.modelLimits[i].label + ": " + Math.round(root.modelLimits[i].percent) + "%")
+                parts.push(root.modelLimits[i].label + ": " + Math.round(root.shown(root.modelLimits[i].percent)) + "%" + root.percentSuffix)
         }
         if (root.serviceProblem) {
             for (var j = 0; j < root.serviceIssues.length; j++)
