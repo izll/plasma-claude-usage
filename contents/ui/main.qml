@@ -91,7 +91,15 @@ PlasmoidItem {
         root.errorMsg = root.loginEndedReason === "time_limit" ? i18n.tr("Sign-in expired") : i18n.tr("Not logged in")
         root.isLoading = false
         if (notify) sendNotification(root.errorMsg, root.signInHint)
-        if (!root.signedOut) Qt.callLater(function() { root.signedOut = true })
+        // A pending rate limit no longer matters, and its state would keep the
+        // error box (and the Sign in button) hidden. signedOut is set first so
+        // tokenWatcher stays connected throughout.
+        Qt.callLater(function() {
+            root.signedOut = true
+            root.hasRateLimitError = false
+            root.rateLimitRetryCount = 0
+            root.rateLimitRetryMs = 0
+        })
     }
 
     function markSignedIn() {
@@ -1045,14 +1053,21 @@ PlasmoidItem {
     readonly property real metricsScale: Math.max(100, Math.min(Plasmoid.configuration.metricsScale || 100, 300)) / 100
     readonly property int classicBarHeight: Math.round(10 * metricsScale)
 
-    compactRepresentation: CompactView { visible: !root.desktopHidden }
+    // Hidden through opacity and enabled, not visible: libplasma sets the
+    // representations visible from C++ (e.g. after a resize), which would
+    // override a visible binding until desktopHidden changes again.
+    compactRepresentation: CompactView {
+        opacity: root.desktopHidden ? 0 : 1
+        enabled: !root.desktopHidden
+    }
 
     // Full representation (popup) - switchable between classic and card
     readonly property bool useCardPopup: (Plasmoid.configuration.popupStyle || "card") === "card"
 
     fullRepresentation: Item {
         id: fullRepItem
-        visible: !root.desktopHidden
+        opacity: root.desktopHidden ? 0 : 1
+        enabled: !root.desktopHidden
 
         readonly property bool classicScrollable: Plasmoid.configuration.scrollableContent === true
 
@@ -1523,8 +1538,11 @@ PlasmoidItem {
 
                         ColumnLayout {
                             id: classicScrollContent
-                            // Not tied to the bar's visibility: see FullView.qml
-                            width: classicFlickable.width - (fullRepItem.classicScrollable ? classicScrollBar.width : 0)
+                            // Not tied to the bar's visibility (see FullView.qml), so the
+                            // strip is always kept free: the classic popup's height is
+                            // capped, so its bar shows often, and its rows have no
+                            // margin to the right-aligned values it would cover.
+                            width: classicFlickable.width - classicScrollBar.width
                             spacing: 0
 
                     // Error message
@@ -2075,7 +2093,7 @@ PlasmoidItem {
 
     // While an update is shown, notice `claude update`: every 30 minutes and
     // whenever the popup opens (it used to run every minute).
-    onExpandedChanged: if (expanded && root.updateAvailable) versionReader.connectSource("claude --version 2>/dev/null")
+    onExpandedChanged: if (root.expanded && root.updateAvailable) versionReader.connectSource("claude --version 2>/dev/null")
 
     Timer {
         id: versionRecheckTimer
