@@ -64,6 +64,9 @@ PlasmoidItem {
     property bool hasTokenError: false
     property bool hasRateLimitError: false
     property bool hasNetworkError: false
+    // An error can be known with errorMsg empty (token, rate limit, network)
+    readonly property bool hasKnownError: root.errorMsg !== "" || root.hasTokenError
+        || root.hasRateLimitError || root.hasNetworkError
     // Claude Code has no usable sign-in: never signed in, signed out, or the
     // sign-in ended (the credentials file then keeps a "loginEnded" reason,
     // e.g. "time_limit", next to an empty accessToken). The popup offers a
@@ -1805,7 +1808,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
                             text: root.lastUpdate !== "" ? i18n.tr("Updated:") + " " + root.lastUpdate
-                                : (root.errorMsg !== "" && !root.isLoading ? "" : i18n.tr("Loading..."))
+                                : (root.hasKnownError && !root.isLoading ? "" : i18n.tr("Loading..."))
                             font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             color: Kirigami.Theme.disabledTextColor
                         }
