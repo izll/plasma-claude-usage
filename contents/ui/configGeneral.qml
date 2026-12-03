@@ -21,6 +21,7 @@ KCM.SimpleKCM {
     property bool cfg_enableStatusCheck
     property bool cfg_useTimeAwareColors
     property bool cfg_showRemaining
+    property bool cfg_showDailyTarget
     property string cfg_processVisibility
     property int cfg_processCheckInterval
 
@@ -210,6 +211,13 @@ KCM.SimpleKCM {
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: tr("Display")
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: tr("Daily target:")
+            text: tr("Show today's target (Mon-Fri)")
+            checked: cfg_showDailyTarget
+            onCheckedChanged: cfg_showDailyTarget = checked
         }
 
         QQC2.CheckBox {

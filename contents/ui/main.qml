@@ -163,6 +163,14 @@ PlasmoidItem {
     property double nowTick: Date.now()
     readonly property real sessionTimePct: elapsedPct(root.sessionResetTime, 18000000)
     readonly property real weeklyTimePct: elapsedPct(root.weeklyResetTime, 604800000)
+    readonly property bool showDailyTarget: Plasmoid.configuration.showDailyTarget === true
+    readonly property var dailyTarget: root.showDailyTarget
+        ? computeDailyTarget(root.weeklyResetTime, root.weeklyUsagePercent, root.usageSamples, root.nowTick)
+        : null
+    // Today's usage against today's allowance: 0% at the start of the day,
+    // 100% when weekly usage reaches the target for the end of today
+    readonly property real dailyTargetPct: root.dailyTarget ? root.dailyTarget.pct : 0
+    readonly property color dailyTargetColor: root.getUsageColor(root.dailyTargetPct, 100)
     property bool extraEnabled: false
     property real extraUsedCents: 0
     property real extraLimitCents: 0
@@ -1312,6 +1320,61 @@ PlasmoidItem {
                         color: Kirigami.Theme.disabledTextColor
                     }
                 }
+
+                ColumnLayout {
+                    visible: root.dailyTarget !== null
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        PlasmaComponents.Label {
+                            text: i18n.tr("Today")
+                            font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        PlasmaComponents.Label {
+                            text: Math.round(root.shown(root.dailyTargetPct)) + "%"
+                            color: root.dailyTargetColor
+                            font.bold: true
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: root.classicBarHeight
+                        radius: root.classicBarHeight / 2
+                        color: Kirigami.Theme.backgroundColor
+                        border.color: Kirigami.Theme.disabledTextColor
+                        border.width: 1
+                        Rectangle {
+                            width: parent.width * Math.min(root.shown(root.dailyTargetPct) / 100, 1)
+                            height: parent.height
+                            radius: root.classicBarHeight / 2
+                            color: root.dailyTargetColor
+                        }
+                    }
+
+                    PlasmaComponents.Label {
+                        text: root.dailyTarget ? i18n.tr("Left today:") + " " + Math.round(root.dailyTarget.leftToday) + "%" : ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+
+                    PlasmaComponents.Label {
+                        text: !root.dailyTarget ? ""
+                            : i18n.tr("Weekly target by end of today:") + " " + Math.round(root.dailyTarget.target) + "% ("
+                                + i18n.tr("used") + " " + Math.round(root.weeklyUsagePercent) + "%)"
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+
+                    PlasmaComponents.Label {
+                        text: root.dailyTarget ? i18n.tr("Workdays left:") + " " + root.dailyTarget.workdaysLeft : ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                }
             }
         }
 
@@ -1869,6 +1932,67 @@ PlasmoidItem {
         onTriggered: loadCredentials()
     }
 
+    // Today's target: the weekly limit shared evenly over the Mon-Fri days of
+    // the weekly window, summed up to the end of today. A date belongs to the
+    // window that contains its noon, so a window that resets at 02:00 on a
+    // Tuesday counts that Tuesday in the next window. Before the window's
+    // first workday, the target is that first workday's share.
+    //
+    // Today's allowance is the target minus the weekly usage at the start of
+    // the day, taken from the last trend sample before midnight. Without one
+    // (just installed, or off since before the reset) the day is assumed to
+    // have started on target. Past the target, the overshoot is counted in
+    // workday shares: 150% = half a workday's share over.
+    function computeDailyTarget(resetTime, weeklyUsed, samples, now) {
+        if (!resetTime) return null
+        var end = resetTime.getTime()
+        var start = end - 604800000
+        if (now < start || now >= end) return null
+
+        function counts(d) {
+            var noon = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime()
+            return d.getDay() >= 1 && d.getDay() <= 5 && noon >= start && noon < end
+        }
+        var first = new Date(start)
+        var today = new Date(now)
+        var todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
+        var total = 0
+        var done = 0
+        for (var i = -1; i < 9; i++) {
+            var d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)
+            if (!counts(d)) continue
+            total++
+            if (d.getTime() <= todayMidnight) done++
+        }
+        if (total === 0) return null
+        var share = 100 / total
+        var target = Math.max(done, 1) * share
+        var workdayToday = counts(today)
+
+        var dayStart = Math.max(todayMidnight, start)
+        var startUsed = dayStart === start ? 0 : null
+        var list = samples || []
+        for (var j = list.length - 1; startUsed === null && j >= 0; j--) {
+            if (list[j].t < start) break
+            if (list[j].t <= dayStart) startUsed = list[j].weekly
+        }
+        var startKnown = startUsed !== null
+        if (!startKnown)
+            startUsed = Math.max(0, done - (workdayToday ? 1 : 0)) * share
+        startUsed = Math.min(startUsed, weeklyUsed)
+
+        var pct = weeklyUsed >= target
+            ? 100 + (weeklyUsed - target) / share * 100
+            : (weeklyUsed - startUsed) / (target - startUsed) * 100
+        return {
+            target: target,
+            pct: pct,
+            leftToday: Math.max(0, target - weeklyUsed),
+            startKnown: startKnown,
+            workdaysLeft: total - done + (workdayToday ? 1 : 0)
+        }
+    }
+
     function elapsedPct(resetTime, periodMs) {
         if (!resetTime) return -1
         var remaining = resetTime.getTime() - root.nowTick
@@ -2287,6 +2411,8 @@ PlasmoidItem {
             if (root.isModelShownInPanel(root.modelLimits[i].label))
                 parts.push(root.modelLimits[i].label + ": " + Math.round(root.shown(root.modelLimits[i].percent)) + "%" + root.percentSuffix)
         }
+        if (root.dailyTarget)
+            parts.push(i18n.tr("Today") + ": " + Math.round(root.shown(root.dailyTargetPct)) + "%" + root.percentSuffix)
         if (root.serviceProblem) {
             for (var j = 0; j < root.serviceIssues.length; j++)
                 parts.push("⚠ " + root.serviceIssues[j].name + ": " + root.serviceStatusText(root.serviceIssues[j].status))

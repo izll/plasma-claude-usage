@@ -205,6 +205,32 @@ Item {
             }
         }
 
+        Row {
+            visible: root.showUsageStats && root.effectivePanelStyle === "text" && root.dailyTarget !== null && root.metricsVisible
+            spacing: Kirigami.Units.smallSpacing
+
+            PlasmaComponents.Label {
+                visible: !root.isVerticalLayout
+                text: "|"
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.25 : root.isStale ? 0.35 : 0.5
+                font.pixelSize: compact.textFontSize
+            }
+
+            Rectangle {
+                width: compact.dotSize; height: compact.dotSize; radius: compact.dotSize / 2
+                color: root.dailyTargetColor
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            PlasmaComponents.Label {
+                text: Math.round(root.shown(root.dailyTargetPct)) + "%"
+                font.pixelSize: compact.textFontSize
+                font.bold: true
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            }
+        }
+
         // === BAR STYLE ===
 
         Item {
@@ -348,6 +374,41 @@ Item {
             }
         }
 
+        Item {
+            visible: root.showUsageStats && root.effectivePanelStyle === "bar" && root.dailyTarget !== null && root.metricsVisible
+            Layout.preferredWidth: compact.barWidth
+            Layout.preferredHeight: root.isVerticalLayout ? compact.barHeight : parent.height
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 3
+                color: Kirigami.Theme.backgroundColor
+                border.color: Kirigami.Theme.disabledTextColor
+                border.width: 1
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 1
+                    height: Math.max((parent.height - 2) * Math.min(root.shown(root.dailyTargetPct) / 100, 1), 1)
+                    radius: 2
+                    color: root.dailyTargetColor
+                }
+            }
+
+            PlasmaComponents.Label {
+                anchors.centerIn: parent
+                text: Math.round(root.shown(root.dailyTargetPct))
+                font.pixelSize: compact.barFontSize
+                font.bold: true
+                color: Kirigami.Theme.textColor
+                style: Text.Outline
+                styleColor: Kirigami.Theme.backgroundColor
+            }
+        }
+
         // === SEGMENTS STYLE ===
 
         SegmentMeter {
@@ -383,6 +444,17 @@ Item {
                 segmentHeight: compact.segmentHeight
                 fontSize: compact.textFontSize
             }
+        }
+
+        SegmentMeter {
+            visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.dailyTarget !== null && root.metricsVisible
+            Layout.leftMargin: root.isVerticalLayout ? 0 : Kirigami.Units.smallSpacing
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.shown(root.dailyTargetPct)
+            litColor: root.dailyTargetColor
+            segmentWidth: compact.segmentWidth
+            segmentHeight: compact.segmentHeight
+            fontSize: compact.textFontSize
         }
 
         // === RING STYLE ===
@@ -444,6 +516,17 @@ Item {
                 centerPercentOverlay: (Plasmoid.configuration.ringCenter || "percent") === "logo_percent"
                 logoScale: compact.ringLogoScale
             }
+        }
+
+        UsageRing {
+            visible: root.showUsageStats && root.effectivePanelStyle === "ring" && root.dailyTarget !== null && root.metricsVisible
+            Layout.preferredWidth: compact.ringSize
+            Layout.preferredHeight: compact.ringSize
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.shown(root.dailyTargetPct)
+            ringColor: root.dailyTargetColor
+            lineWidth: compact.ringLineWidth
+            fontScale: compact.ringFontScale
         }
 
         // Error text (non-token errors only)
