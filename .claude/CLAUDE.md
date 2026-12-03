@@ -16,7 +16,7 @@ The widget is **pure QML** with no external dependencies:
 ## Key Files
 
 - `contents/ui/main.qml` - Widget logic: credentials, API, cache, timers, notifications
-- `contents/ui/CompactView.qml` - Panel (ring / text / bar)
+- `contents/ui/CompactView.qml` - Panel (ring / text / bar / segments)
 - `contents/ui/FullView.qml` - Card popup (the classic popup is in `main.qml`)
 - `contents/ui/config*.qml` - Settings tabs (General, Panel, Popup, Account); `contents/config/config.qml` lists them
 - `contents/ui/CacheStore.qml` - Usage cache in LocalStorage

@@ -63,6 +63,8 @@ Item {
         ? Math.round(9 * root.metricsScale)
         : Math.min(Math.round(9 * root.metricsScale), Math.round(compact.availableHeight * 0.5))
     readonly property int dotSize: fitted(Math.round(10 * root.metricsScale))
+    readonly property int segmentWidth: Math.max(3, Math.round(4 * root.metricsScale))
+    readonly property int segmentHeight: fitted(Math.round(compact.textFontSize * 0.85))
     // Capped so the text fits the panel thickness (text line height is ~1.4x the pixel size).
     readonly property int textFontSize: compact.availableHeight < 0
         ? Math.round(Kirigami.Theme.defaultFont.pixelSize * root.metricsScale)
@@ -343,6 +345,43 @@ Item {
                     style: Text.Outline
                     styleColor: Kirigami.Theme.backgroundColor
                 }
+            }
+        }
+
+        // === SEGMENTS STYLE ===
+
+        SegmentMeter {
+            visible: root.showUsageStats && root.effectivePanelStyle === "segments" && (Plasmoid.configuration.showSession !== false) && root.metricsVisible
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.shown(root.sessionUsagePercent)
+            litColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+            segmentWidth: compact.segmentWidth
+            segmentHeight: compact.segmentHeight
+            fontSize: compact.textFontSize
+        }
+
+        SegmentMeter {
+            visible: root.showUsageStats && root.effectivePanelStyle === "segments" && (Plasmoid.configuration.showWeekly !== false) && root.metricsVisible
+            Layout.leftMargin: root.isVerticalLayout ? 0 : Kirigami.Units.smallSpacing
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.shown(root.weeklyUsagePercent)
+            litColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+            segmentWidth: compact.segmentWidth
+            segmentHeight: compact.segmentHeight
+            fontSize: compact.textFontSize
+        }
+
+        Repeater {
+            model: root.modelLimits
+            delegate: SegmentMeter {
+                visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.isModelShownInPanel(modelData.label) && root.metricsVisible
+                Layout.leftMargin: root.isVerticalLayout ? 0 : Kirigami.Units.smallSpacing
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+                percent: root.shown(modelData.percent)
+                litColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                segmentWidth: compact.segmentWidth
+                segmentHeight: compact.segmentHeight
+                fontSize: compact.textFontSize
             }
         }
 

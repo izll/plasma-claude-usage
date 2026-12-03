@@ -72,10 +72,10 @@ KCM.SimpleKCM {
 
         QQC2.ComboBox {
             Kirigami.FormData.label: tr("Style:")
-            model: [tr("Ring"), tr("Text"), tr("Bar")]
-            currentIndex: cfg_panelStyle === "text" ? 1 : cfg_panelStyle === "bar" ? 2 : 0
+            model: [tr("Ring"), tr("Text"), tr("Bar"), tr("Segments")]
+            currentIndex: cfg_panelStyle === "text" ? 1 : cfg_panelStyle === "bar" ? 2 : cfg_panelStyle === "segments" ? 3 : 0
             onActivated: function(index) {
-                var styles = ["ring", "text", "bar"]
+                var styles = ["ring", "text", "bar", "segments"]
                 cfg_panelStyle = styles[index]
             }
         }

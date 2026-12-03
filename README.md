@@ -6,7 +6,7 @@ A KDE Plasma 6 widget that displays your Claude Code usage statistics in the tas
 
 ## Features
 
-- **3 Panel Styles**: Ring (anti-aliased progress rings), Text (percentage + dot), Bar (vertical bars with time marker)
+- **4 Panel Styles**: Ring (anti-aliased progress rings), Text (percentage + dot), Bar (vertical bars with time marker), Segments (five-step gauge + number)
   ![Panel](screenshots/panel.png)
 - **Panel Customization**: Metrics size (100–300%), ring center (percent, Claude logo, or logo + percent) with adjustable logo size, 5h/7d window labels, panel margin and icon size
 - **Show Remaining**: Optionally show how much of each limit is left instead of how much is used
@@ -169,9 +169,10 @@ claude-usage-widget/
 │   │   └── main.xml           # Configuration schema
 │   ├── ui/
 │   │   ├── main.qml           # Core logic, data, API
-│   │   ├── CompactView.qml    # Panel representation (text/bar/ring)
+│   │   ├── CompactView.qml    # Panel representation (text/bar/ring/segments)
 │   │   ├── FullView.qml       # Card popup with drag & drop
 │   │   ├── UsageRing.qml      # Anti-aliased progress ring component
+│   │   ├── SegmentMeter.qml   # Five-segment gauge (segments panel style)
 │   │   ├── CacheStore.qml     # Usage cache in LocalStorage (SQLite)
 │   │   ├── ServiceStatusCard.qml # status.claude.com problem card
 │   │   ├── ServiceStatusDot.qml  # status dot in the popup header
