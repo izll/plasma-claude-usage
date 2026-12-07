@@ -24,6 +24,18 @@ Item {
         return -1
     }
 
+    readonly property int panelMargin: Plasmoid.configuration.panelMargin !== undefined ? Plasmoid.configuration.panelMargin : 4
+
+    // Whether a model limit before index i is shown in the panel, so a meter
+    // gets its leading gap only when something comes before it
+    function modelShownBefore(i) {
+        for (var j = 0; j < i && j < root.modelLimits.length; j++) {
+            if (root.isModelShownInPanel(root.modelLimits[j].label))
+                return true
+        }
+        return false
+    }
+
     function fitted(size) {
         return compact.availableHeight < 0 ? size : Math.min(size, compact.availableHeight)
     }
@@ -63,7 +75,13 @@ Item {
         ? Math.round(9 * root.metricsScale)
         : Math.min(Math.round(9 * root.metricsScale), Math.round(compact.availableHeight * 0.5))
     readonly property int dotSize: fitted(Math.round(10 * root.metricsScale))
-    readonly property int segmentWidth: Math.max(3, Math.round(4 * root.metricsScale))
+    // In a vertical panel the gauge sits above its number and must fit the
+    // panel's width: five segments and four gaps take about 8 segment widths.
+    // The budget comes from the panel thickness, never from the content.
+    readonly property int segmentWidth: compact.inVerticalPanel && compact.availableHeight > 0
+        ? Math.max(2, Math.min(Math.round(4 * root.metricsScale),
+                               Math.floor((compact.availableHeight - 2 * compact.panelMargin) / 8)))
+        : Math.max(3, Math.round(4 * root.metricsScale))
     readonly property int segmentHeight: fitted(Math.round(compact.textFontSize * 0.85))
     // Capped so the text fits the panel thickness (text line height is ~1.4x the pixel size).
     readonly property int textFontSize: compact.availableHeight < 0
@@ -416,6 +434,8 @@ Item {
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.sessionUsagePercent)
             litColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+            numberColor: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct) : Kirigami.Theme.textColor
+            stacked: compact.inVerticalPanel
             segmentWidth: compact.segmentWidth
             segmentHeight: compact.segmentHeight
             fontSize: compact.textFontSize
@@ -423,10 +443,12 @@ Item {
 
         SegmentMeter {
             visible: root.showUsageStats && root.effectivePanelStyle === "segments" && (Plasmoid.configuration.showWeekly !== false) && root.metricsVisible
-            Layout.leftMargin: root.isVerticalLayout ? 0 : Kirigami.Units.smallSpacing
+            Layout.leftMargin: !root.isVerticalLayout && Plasmoid.configuration.showSession !== false ? Kirigami.Units.smallSpacing : 0
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.weeklyUsagePercent)
             litColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+            numberColor: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct) : Kirigami.Theme.textColor
+            stacked: compact.inVerticalPanel
             segmentWidth: compact.segmentWidth
             segmentHeight: compact.segmentHeight
             fontSize: compact.textFontSize
@@ -436,10 +458,14 @@ Item {
             model: root.modelLimits
             delegate: SegmentMeter {
                 visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.isModelShownInPanel(modelData.label) && root.metricsVisible
-                Layout.leftMargin: root.isVerticalLayout ? 0 : Kirigami.Units.smallSpacing
+                Layout.leftMargin: !root.isVerticalLayout && (Plasmoid.configuration.showSession !== false
+                    || Plasmoid.configuration.showWeekly !== false || compact.modelShownBefore(index))
+                    ? Kirigami.Units.smallSpacing : 0
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 percent: root.shown(modelData.percent)
                 litColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                numberColor: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct) : Kirigami.Theme.textColor
+                stacked: compact.inVerticalPanel
                 segmentWidth: compact.segmentWidth
                 segmentHeight: compact.segmentHeight
                 fontSize: compact.textFontSize

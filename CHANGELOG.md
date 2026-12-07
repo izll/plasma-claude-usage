@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Segments panel style** (Panel tab → Style): each limit shows as a five-segment gauge with the number beside it, every segment standing for 20%. Lit segments take the usage colour, so the panel reads at a glance without rings or bars
 - **Daily target** (General tab → Display): the weekly limit shared evenly over the Mon-Fri days of the weekly window, summed up to the end of today (on the second of five workdays, 40%). A "Today" meter shows today's usage against today's allowance, the target minus the weekly usage at the start of the day, so it starts at 0% every morning and reaches 100% when the weekly usage reaches today's target. Every panel style adds it as one more meter, the card popup as a third ring next to Session and Weekly (with what's left today), and the classic popup as a bar with what's left today, the target and the workdays left
 
+### Changed
+
+- Classic popup: model limits (e.g. Fable) use the same full-width bar, bold name and coloured percentage as Session and Weekly, with the elapsed-time marker when time-proportional colours are on, instead of a small 60px bar ([#48](https://github.com/izll/plasma-claude-usage/pull/48), thanks @EstebanBosse)
+
+### Fixed
+
+- The footer no longer stays on "Loading..." when an error is known but no data has loaded yet: an expired or rejected sign-in (401/403), a rate limit or a network error at startup without cache. Both footers (card and classic) now check every error state, not only the error message ([#44](https://github.com/izll/plasma-claude-usage/issues/44))
+
 ## [2.7.1] - 2026-12-02
 
 ### Changed
