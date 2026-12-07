@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An outage of Claude Code and the Claude API no longer says the same thing three times in the popup: components with the same status share one line in the status card ("⚠ Claude API, Claude Code: Major outage"), and the header shows only the coloured dot while the card below spells the status out. Hovering the dot still lists the affected components
 - The footer no longer stays on "Loading..." when an error is known but no data has loaded yet: an expired or rejected sign-in (401/403), a rate limit or a network error at startup without cache. Both footers (card and classic) now check every error state, not only the error message ([#44](https://github.com/izll/plasma-claude-usage/issues/44))
 
 ## [2.7.1] - 2026-12-02
