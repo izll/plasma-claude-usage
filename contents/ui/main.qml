@@ -64,6 +64,9 @@ PlasmoidItem {
     property bool hasTokenError: false
     property bool hasRateLimitError: false
     property bool hasNetworkError: false
+    // An error can be known with errorMsg empty (token, rate limit, network)
+    readonly property bool hasKnownError: root.errorMsg !== "" || root.hasTokenError
+        || root.hasRateLimitError || root.hasNetworkError
     // Claude Code has no usable sign-in: never signed in, signed out, or the
     // sign-in ended (the credentials file then keeps a "loginEnded" reason,
     // e.g. "time_limit", next to an empty accessToken). The popup offers a
@@ -1329,32 +1332,47 @@ PlasmoidItem {
                 Repeater {
                     model: root.modelLimits
 
-                    RowLayout {
+                    ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
 
-                        PlasmaComponents.Label {
-                            text: modelData.label
+                        RowLayout {
+                            Layout.fillWidth: true
+                            PlasmaComponents.Label {
+                                text: modelData.label
+                                font.bold: true
+                            }
+                            Item { Layout.fillWidth: true }
+                            PlasmaComponents.Label {
+                                text: Math.round(root.shown(modelData.percent)) + "%"
+                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                                font.bold: true
+                            }
                         }
-                        Item { Layout.fillWidth: true }
+
                         Rectangle {
-                            Layout.preferredWidth: Math.round(60 * root.metricsScale)
-                            height: Math.round(8 * root.metricsScale)
-                            radius: height * 3 / 8
+                            Layout.fillWidth: true
+                            height: root.classicBarHeight
+                            radius: root.classicBarHeight / 2
                             color: Kirigami.Theme.backgroundColor
                             border.color: Kirigami.Theme.disabledTextColor
                             border.width: 1
                             Rectangle {
                                 width: parent.width * Math.min(root.shown(modelData.percent) / 100, 1)
                                 height: parent.height
-                                radius: parent.radius
+                                radius: root.classicBarHeight / 2
                                 color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
                             }
-                        }
-                        PlasmaComponents.Label {
-                            text: Math.round(root.shown(modelData.percent)) + "%"
-                            Layout.preferredWidth: 40
-                            horizontalAlignment: Text.AlignRight
+                            Rectangle {
+                                visible: root.useTimeAware && root.weeklyTimePct >= 0
+                                x: parent.width * Math.min(root.shownTime(root.weeklyTimePct) / 100, 1) - width / 2
+                                y: -Math.round(2 * root.metricsScale)
+                                width: Math.max(2, Math.round(2 * root.metricsScale))
+                                height: parent.height + Math.round(4 * root.metricsScale)
+                                color: Kirigami.Theme.textColor
+                                opacity: 0.6
+                            }
                         }
                     }
                 }
@@ -1805,7 +1823,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
                             text: root.lastUpdate !== "" ? i18n.tr("Updated:") + " " + root.lastUpdate
-                                : (root.errorMsg !== "" && !root.isLoading ? "" : i18n.tr("Loading..."))
+                                : (root.hasKnownError && !root.isLoading ? "" : i18n.tr("Loading..."))
                             font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             color: Kirigami.Theme.disabledTextColor
                         }

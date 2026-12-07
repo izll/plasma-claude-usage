@@ -29,7 +29,7 @@ Item {
 
     readonly property string statusText: {
         // An error with nothing loaded yet is shown by its card, not as "Loading..."
-        if (root.lastSuccessTime <= 0) return root.errorMsg !== "" && !root.isLoading ? "" : i18n.tr("Loading...")
+        if (root.lastSuccessTime <= 0) return root.hasKnownError && !root.isLoading ? "" : i18n.tr("Loading...")
         var ago = Math.max(0, Math.floor((full.footerNow - root.lastSuccessTime) / 1000))
         var duration
         if (ago < 60) duration = ago + "s"
