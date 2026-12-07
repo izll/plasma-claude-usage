@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Segments panel style** (Panel tab → Style): each limit shows as a five-segment gauge with the number beside it, every segment standing for 20%. Lit segments take the usage colour, so the panel reads at a glance without rings or bars
-- **Daily target** (General tab → Display): the weekly limit shared evenly over the workdays of the weekly window (Mon–Fri, Sun–Thu or every day), summed up to the end of today (on the second of five workdays, 40%). A "Today" meter shows the weekly usage against that target: 100% when today's share is used up, more when ahead of it. Every panel style adds it as one more meter, the card popup as a third ring next to Session and Weekly, and the classic popup as a bar with what's left today, the target and the workdays left
+- **Daily target** (General tab → Display): the weekly limit shared evenly over the workdays of the weekly window (Mon–Fri, Sun–Thu or every day), summed up to the end of today (on the second of five workdays, 40%). A "Today" meter shows today's usage against today's allowance, the target minus the weekly usage at midnight: it starts at 0% every morning and reaches 100% when the weekly usage reaches today's target (66% used at midnight on the last workday and 70% now is 12%). Without a usage sample from the evening before (just installed, or the PC was off for a day), the day counts from the widget's first sample of today, and the popup says from when. Every panel style adds it as one more meter, the card popup as a third ring next to Session and Weekly, and the classic popup as a bar with what's left today, the target and the workdays left
 
 ### Changed
 

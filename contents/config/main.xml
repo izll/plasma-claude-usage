@@ -139,7 +139,7 @@
             <default></default>
         </entry>
         <entry name="showDailyTarget" type="Bool">
-            <label>Show weekly usage against an even share of the weekly limit per workday, summed up to the end of today</label>
+            <label>Show today's usage against today's share of the weekly limit, shared evenly over the workdays</label>
             <default>false</default>
         </entry>
         <entry name="dailyTargetDays" type="String">
