@@ -1363,6 +1363,8 @@ PlasmoidItem {
                         text: root.dailyTarget ? i18n.tr("Left today (weekly limit):") + " " + Math.round(root.dailyTarget.leftToday) + "%" : ""
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         color: Kirigami.Theme.disabledTextColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                     }
 
                     PlasmaComponents.Label {
@@ -1372,12 +1374,16 @@ PlasmoidItem {
                                 + Math.round(root.shown(root.dailyTarget.weeklyUsed)) + "%)"
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         color: Kirigami.Theme.disabledTextColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                     }
 
                     PlasmaComponents.Label {
                         text: root.dailyTarget ? i18n.tr("Workdays left:") + " " + root.dailyTarget.workdaysLeft : ""
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         color: Kirigami.Theme.disabledTextColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                     }
                 }
             }
