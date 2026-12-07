@@ -281,9 +281,9 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
-                        text: root.dailyTarget ? i18n.tr("Left today:") + " " + Math.round(root.dailyTarget.leftToday) + "%" : ""
+                        text: root.dailyTarget ? i18n.tr("Left today (weekly limit):") + " " + Math.round(root.dailyTarget.leftToday) + "%" : ""
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
-                        opacity: 0.65; elide: Text.ElideRight
+                        opacity: 0.65; wrapMode: Text.Wrap
                     }
                 }
             }

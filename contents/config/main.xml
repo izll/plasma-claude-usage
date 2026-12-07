@@ -139,8 +139,12 @@
             <default></default>
         </entry>
         <entry name="showDailyTarget" type="Bool">
-            <label>Show weekly usage against an even Mon-Fri share of the weekly limit, summed up to the end of today</label>
+            <label>Show weekly usage against an even share of the weekly limit per workday, summed up to the end of today</label>
             <default>false</default>
+        </entry>
+        <entry name="dailyTargetDays" type="String">
+            <label>Workdays the daily target shares the weekly limit over (mon-fri, sun-thu or all)</label>
+            <default>mon-fri</default>
         </entry>
         <entry name="useTimeAwareColors" type="Bool">
             <label>Use time-proportional color thresholds instead of fixed 50/80/100%</label>

@@ -36,6 +36,10 @@ Item {
         return false
     }
 
+    // Session, Weekly or a model limit is shown before the Today meter
+    readonly property bool meterShownBeforeToday: Plasmoid.configuration.showSession !== false
+        || Plasmoid.configuration.showWeekly !== false || compact.modelShownBefore(root.modelLimits.length)
+
     function fitted(size) {
         return compact.availableHeight < 0 ? size : Math.min(size, compact.availableHeight)
     }
@@ -228,7 +232,7 @@ Item {
             spacing: Kirigami.Units.smallSpacing
 
             PlasmaComponents.Label {
-                visible: !root.isVerticalLayout
+                visible: !root.isVerticalLayout && compact.meterShownBeforeToday
                 text: "|"
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.25 : root.isStale ? 0.35 : 0.5
                 font.pixelSize: compact.textFontSize
@@ -245,6 +249,7 @@ Item {
                 text: Math.round(root.shown(root.dailyTargetPct)) + "%"
                 font.pixelSize: compact.textFontSize
                 font.bold: true
+                color: root.useTimeAware ? root.dailyTargetColor : Kirigami.Theme.textColor
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             }
         }
@@ -474,10 +479,12 @@ Item {
 
         SegmentMeter {
             visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.dailyTarget !== null && root.metricsVisible
-            Layout.leftMargin: root.isVerticalLayout ? 0 : Kirigami.Units.smallSpacing
+            Layout.leftMargin: !root.isVerticalLayout && compact.meterShownBeforeToday ? Kirigami.Units.smallSpacing : 0
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.dailyTargetPct)
             litColor: root.dailyTargetColor
+            numberColor: root.useTimeAware ? root.dailyTargetColor : Kirigami.Theme.textColor
+            stacked: compact.inVerticalPanel
             segmentWidth: compact.segmentWidth
             segmentHeight: compact.segmentHeight
             fontSize: compact.textFontSize
@@ -553,6 +560,8 @@ Item {
             ringColor: root.dailyTargetColor
             lineWidth: compact.ringLineWidth
             fontScale: compact.ringFontScale
+            // Always labelled: without it the ring looks like a model limit's
+            cornerLabel: "1d"
         }
 
         // Error text (non-token errors only)

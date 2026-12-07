@@ -22,6 +22,7 @@ KCM.SimpleKCM {
     property bool cfg_useTimeAwareColors
     property bool cfg_showRemaining
     property bool cfg_showDailyTarget
+    property string cfg_dailyTargetDays
     property string cfg_processVisibility
     property int cfg_processCheckInterval
 
@@ -215,9 +216,20 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox {
             Kirigami.FormData.label: tr("Daily target:")
-            text: tr("Show today's target (Mon-Fri)")
+            text: tr("Show today's target")
             checked: cfg_showDailyTarget
             onCheckedChanged: cfg_showDailyTarget = checked
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: tr("Workdays:")
+            enabled: cfg_showDailyTarget
+            model: [tr("Mon–Fri"), tr("Sun–Thu"), tr("Every day")]
+            currentIndex: cfg_dailyTargetDays === "sun-thu" ? 1 : cfg_dailyTargetDays === "all" ? 2 : 0
+            onActivated: function(index) {
+                var values = ["mon-fri", "sun-thu", "all"]
+                cfg_dailyTargetDays = values[index]
+            }
         }
 
         QQC2.CheckBox {
