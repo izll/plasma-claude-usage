@@ -2250,6 +2250,8 @@ PlasmoidItem {
     function applyServiceStatus(summary) {
         var components = summary && Array.isArray(summary.components) ? summary.components : null
         if (!components) return
+        // Components with the same status share one entry, so an outage of
+        // both reads "Claude API, Claude Code: Major outage" once.
         var issues = []
         var affected = []
         for (var i = 0; i < components.length; i++) {
@@ -2258,7 +2260,12 @@ PlasmoidItem {
                     && c.status !== "operational" && c.status !== "under_maintenance") {
                 affected.push(c.name)
                 // "Claude API (api.anthropic.com)" is shown as "Claude API".
-                issues.push({ name: String(c.name).replace(/\s*\(.*\)$/, ""), status: String(c.status) })
+                var name = String(c.name).replace(/\s*\(.*\)$/, "")
+                var same = issues.filter(function(issue) { return issue.status === String(c.status) })
+                if (same.length > 0)
+                    same[0].name += ", " + name
+                else
+                    issues.push({ name: name, status: String(c.status) })
             }
         }
         // The title of the first incident that names an affected component.
