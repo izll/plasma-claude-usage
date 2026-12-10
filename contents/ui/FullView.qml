@@ -44,14 +44,15 @@ Item {
         return text
     }
 
-    // Widen only when the two rings stop fitting side by side. Scaling the
+    // Widen only when the rings stop fitting side by side. Scaling the
     // width by the setting outright made the popup absurdly wide well before
     // anything actually needed the room -- the text and bars never grow
     // sideways, only the rings do.
+    readonly property int usageRings: root.dailyTarget !== null ? 3 : 2
     Layout.minimumWidth: Math.max(Kirigami.Units.gridUnit * 19,
-                                  full.ringSize * 2 + Kirigami.Units.gridUnit * 4)
+                                  full.ringSize * full.usageRings + Kirigami.Units.gridUnit * (full.usageRings * 2))
     Layout.preferredWidth: Math.max(Kirigami.Units.gridUnit * 21,
-                                    full.ringSize * 2 + Kirigami.Units.gridUnit * 6)
+                                    full.ringSize * full.usageRings + Kirigami.Units.gridUnit * (full.usageRings * 3))
     readonly property bool scrollable: Plasmoid.configuration.scrollableContent === true
     Layout.minimumHeight: full.scrollable ? Kirigami.Units.gridUnit * 4 : (mainColumn.implicitHeight + Kirigami.Units.smallSpacing * 2)
     Layout.preferredHeight: mainColumn.implicitHeight + Kirigami.Units.smallSpacing * 2
@@ -246,6 +247,43 @@ Item {
                         text: i18n.tr("resets in") + " " + root.formatTimeRemaining(root.weeklyResetTime)
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         opacity: 0.65; elide: Text.ElideRight
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: root.dailyTarget !== null
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: Kirigami.Units.cornerRadius
+                color: full.cardColor
+                implicitHeight: todayCol.implicitHeight + Kirigami.Units.mediumSpacing * 2
+
+                ColumnLayout {
+                    id: todayCol
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.mediumSpacing
+                    spacing: Kirigami.Units.smallSpacing
+
+                    UsageRing {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: full.ringSize; Layout.preferredHeight: full.ringSize
+                        percent: root.shown(root.dailyTargetPct)
+                        ringColor: root.dailyTargetColor
+                        lineWidth: full.ringLineWidth; showPercentSign: true; fontScale: 0.22
+                    }
+                    PlasmaComponents.Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: i18n.tr("Today")
+                        font.bold: true; font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                    }
+                    PlasmaComponents.Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: root.dailyTarget ? i18n.tr("Target:") + " " + Math.round(root.dailyTarget.target) + "%" : ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.65; wrapMode: Text.Wrap
                     }
                 }
             }
