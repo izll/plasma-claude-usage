@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Segments panel style** (Panel tab → Style): each limit shows as a five-segment gauge with the number beside it, every segment standing for 20%. Lit segments take the usage colour, so the panel reads at a glance without rings or bars
+
 ### Changed
 
 - Classic popup: model limits (e.g. Fable) use the same full-width bar, bold name and coloured percentage as Session and Weekly, with the elapsed-time marker when time-proportional colours are on, instead of a small 60px bar ([#48](https://github.com/izll/plasma-claude-usage/pull/48), thanks @EstebanBosse)
