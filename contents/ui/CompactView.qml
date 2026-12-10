@@ -86,6 +86,8 @@ Item {
         ? Math.max(2, Math.min(Math.round(4 * root.metricsScale),
                                Math.floor((compact.availableHeight - 2 * compact.panelMargin) / 8)))
         : Math.max(3, Math.round(4 * root.metricsScale))
+    // The "1d" that marks the Today meter in the Text, Bar and Segments styles
+    readonly property int todayLabelSize: Math.max(7, Math.round(compact.textFontSize * 0.75))
     readonly property int segmentHeight: fitted(Math.round(compact.textFontSize * 0.85))
     // Capped so the text fits the panel thickness (text line height is ~1.4x the pixel size).
     readonly property int textFontSize: compact.availableHeight < 0
@@ -227,9 +229,14 @@ Item {
             }
         }
 
-        Row {
+        // In the vertical layout the label sits above the number, as Session's
+        // and Weekly's dots do, so the meter keeps to a vertical panel's width
+        Grid {
             visible: root.showUsageStats && root.effectivePanelStyle === "text" && root.dailyTarget !== null && root.metricsVisible
-            spacing: Kirigami.Units.smallSpacing
+            columns: root.isVerticalLayout ? 1 : 3
+            columnSpacing: Kirigami.Units.smallSpacing
+            rowSpacing: Kirigami.Units.smallSpacing / 2
+            verticalItemAlignment: Grid.AlignVCenter
 
             PlasmaComponents.Label {
                 visible: !root.isVerticalLayout && compact.meterShownBeforeToday
@@ -238,15 +245,17 @@ Item {
                 font.pixelSize: compact.textFontSize
             }
 
-            Rectangle {
-                width: compact.dotSize; height: compact.dotSize; radius: compact.dotSize / 2
+            // A coloured "1d" in place of the dot, or it reads as a model limit
+            PlasmaComponents.Label {
+                text: "1d"
+                font.pixelSize: compact.todayLabelSize
+                font.bold: true
                 color: root.dailyTargetColor
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
-                anchors.verticalCenter: parent.verticalCenter
             }
 
             PlasmaComponents.Label {
-                text: Math.round(root.shown(root.dailyTargetPct)) + "%"
+                text: root.dailyTargetText
                 font.pixelSize: compact.textFontSize
                 font.bold: true
                 color: root.useTimeAware ? root.dailyTargetColor : Kirigami.Theme.textColor
@@ -415,7 +424,7 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.margins: 1
-                    height: Math.max((parent.height - 2) * Math.min(root.shown(root.dailyTargetPct) / 100, 1), 1)
+                    height: Math.max((parent.height - 2) * Math.min(root.dailyTargetShown / 100, 1), 1)
                     radius: 2
                     color: root.dailyTargetColor
                 }
@@ -423,12 +432,26 @@ Item {
 
             PlasmaComponents.Label {
                 anchors.centerIn: parent
-                text: Math.round(root.shown(root.dailyTargetPct))
+                text: root.dailyTargetNumber
                 font.pixelSize: compact.barFontSize
                 font.bold: true
                 color: Kirigami.Theme.textColor
                 style: Text.Outline
                 styleColor: Kirigami.Theme.backgroundColor
+            }
+
+            // Bottom right, as on the ring: clear of a three-digit number
+            PlasmaComponents.Label {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 2
+                anchors.bottomMargin: -1
+                text: "1d"
+                font.pixelSize: compact.todayLabelSize
+                font.bold: true
+                style: Text.Outline
+                styleColor: Kirigami.Theme.backgroundColor
+                opacity: 0.85
             }
         }
 
@@ -481,7 +504,10 @@ Item {
             visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.dailyTarget !== null && root.metricsVisible
             Layout.leftMargin: !root.isVerticalLayout && compact.meterShownBeforeToday ? Kirigami.Units.smallSpacing : 0
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
-            percent: root.shown(root.dailyTargetPct)
+            percent: root.dailyTargetShown
+            numberText: root.dailyTargetNumber
+            label: "1d"
+            labelSize: compact.todayLabelSize
             litColor: root.dailyTargetColor
             numberColor: root.useTimeAware ? root.dailyTargetColor : Kirigami.Theme.textColor
             stacked: compact.inVerticalPanel
@@ -556,7 +582,8 @@ Item {
             Layout.preferredWidth: compact.ringSize
             Layout.preferredHeight: compact.ringSize
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
-            percent: root.shown(root.dailyTargetPct)
+            percent: root.dailyTargetShown
+            centerText: root.dailyTargetIdle ? root.dailyTargetNumber : ""
             ringColor: root.dailyTargetColor
             lineWidth: compact.ringLineWidth
             fontScale: compact.ringFontScale

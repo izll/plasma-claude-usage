@@ -268,7 +268,8 @@ Item {
                     UsageRing {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.preferredWidth: full.ringSize; Layout.preferredHeight: full.ringSize
-                        percent: root.shown(root.dailyTargetPct)
+                        percent: root.dailyTargetShown
+                        centerText: root.dailyTargetIdle ? root.dailyTargetNumber : ""
                         ringColor: root.dailyTargetColor
                         lineWidth: full.ringLineWidth; showPercentSign: true; fontScale: 0.22
                     }
