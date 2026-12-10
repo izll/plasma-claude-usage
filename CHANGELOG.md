@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The footer no longer stays on "Loading..." when an error is known but no data has loaded yet: an expired or rejected sign-in (401/403), a rate limit or a network error at startup without cache. Both footers (card and classic) now check every error state, not only the error message ([#44](https://github.com/izll/plasma-claude-usage/issues/44))
+- **Default terminal**: Sign in, Open Claude and the update button open the terminal set in System Settings > Default Applications: the widget reads `TerminalApplication` from `kdeglobals` and passes the command after `-e`. Without that setting, or when it names konsole, gnome-terminal or xfce4-terminal, the first installed of konsole, gnome-terminal, xfce4-terminal and xterm opens
 
 ## [2.7.1] - 2026-12-02
 
