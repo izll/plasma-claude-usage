@@ -174,7 +174,13 @@ PlasmoidItem {
     // Today's usage against today's allowance: 0% at the start of the day,
     // 100% when weekly usage reaches the target for the end of today
     readonly property real dailyTargetPct: root.dailyTarget ? root.dailyTarget.pct : 0
-    readonly property color dailyTargetColor: root.getUsageColor(root.dailyTargetPct, 100)
+    // An idle day off (target reached, nothing used today) shows a dash
+    readonly property bool dailyTargetIdle: root.dailyTarget !== null && root.dailyTarget.idle
+    readonly property real dailyTargetShown: root.dailyTargetIdle ? 0 : root.shown(root.dailyTargetPct)
+    readonly property string dailyTargetNumber: root.dailyTargetIdle ? "\u2014" : Math.round(root.dailyTargetShown).toString()
+    readonly property string dailyTargetText: root.dailyTargetNumber + (root.dailyTargetIdle ? "" : "%")
+    readonly property color dailyTargetColor: root.dailyTargetIdle ? Kirigami.Theme.disabledTextColor
+        : root.getUsageColor(root.dailyTargetPct, 100)
     property bool extraEnabled: false
     property real extraUsedCents: 0
     property real extraLimitCents: 0
@@ -1338,7 +1344,7 @@ PlasmoidItem {
                         }
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
-                            text: Math.round(root.shown(root.dailyTargetPct)) + "%"
+                            text: root.dailyTargetText
                             color: root.dailyTargetColor
                             font.bold: true
                         }
@@ -1352,7 +1358,7 @@ PlasmoidItem {
                         border.color: Kirigami.Theme.disabledTextColor
                         border.width: 1
                         Rectangle {
-                            width: parent.width * Math.min(root.shown(root.dailyTargetPct) / 100, 1)
+                            width: parent.width * Math.min(root.dailyTargetShown / 100, 1)
                             height: parent.height
                             radius: root.classicBarHeight / 2
                             color: root.dailyTargetColor
@@ -1981,9 +1987,15 @@ PlasmoidItem {
     // the overshoot counts in workday shares: 150% = half a share over.
     //
     // The usage at the start of the day is the last trend sample before
-    // midnight, if it is less than a day old. Without one (just installed, or
-    // off for longer, maybe working elsewhere) the day counts from the first
-    // sample of today, or from now, and `since` says from when.
+    // midnight if it is less than an hour old, or if the usage has not grown
+    // since it (weekly usage only grows, so it was the same at midnight).
+    // Otherwise usage between that sample and the first one of today (the PC
+    // was off, maybe with work done elsewhere) may belong to either day, so
+    // the day counts from the first sample of today and `since` says from
+    // when. Before the first sample of today it counts from the latest usage.
+    //
+    // On a day off with today's target already reached and nothing used today
+    // there is nothing to show, so `idle` is set and the meters show a dash.
     //
     // Once the reset time has passed and no fetch has brought the new one in
     // yet, the next window has started with nothing used in it.
@@ -2032,29 +2044,29 @@ PlasmoidItem {
                 var sample = list[j]
                 if (sample.t < start || sample.t > now) continue
                 if (sample.t <= dayStart) {
-                    if (dayStart - sample.t < 86400000) beforeMidnight = sample
+                    beforeMidnight = sample
                     break
                 }
                 firstToday = sample
             }
-            if (beforeMidnight) {
+            var firstUsed = firstToday ? firstToday.weekly : weeklyUsed
+            if (beforeMidnight && (dayStart - beforeMidnight.t <= 3600000 || beforeMidnight.weekly >= firstUsed)) {
                 startUsed = beforeMidnight.weekly
-            } else if (firstToday) {
-                startUsed = firstToday.weekly
-                since = firstToday.t
             } else {
-                startUsed = weeklyUsed
-                since = now
+                startUsed = firstUsed
+                if (firstToday) since = firstToday.t
             }
         }
         startUsed = Math.min(startUsed, weeklyUsed)
 
-        var pct = weeklyUsed >= target
-            ? 100 + (weeklyUsed - target) / share * 100
+        var idle = !counts(today) && startUsed >= target && weeklyUsed <= startUsed
+        var pct = idle ? 0
+            : weeklyUsed >= target ? 100 + (weeklyUsed - target) / share * 100
             : (weeklyUsed - startUsed) / (target - startUsed) * 100
         return {
             target: target,
             pct: pct,
+            idle: idle,
             weeklyUsed: weeklyUsed,
             leftToday: Math.max(0, target - weeklyUsed),
             since: since,
@@ -2481,7 +2493,7 @@ PlasmoidItem {
                 parts.push(root.modelLimits[i].label + ": " + Math.round(root.shown(root.modelLimits[i].percent)) + "%" + root.percentSuffix)
         }
         if (root.dailyTarget)
-            parts.push(i18n.tr("Today") + ": " + Math.round(root.shown(root.dailyTargetPct)) + "%" + root.percentSuffix
+            parts.push(i18n.tr("Today") + ": " + root.dailyTargetText + (root.dailyTargetIdle ? "" : root.percentSuffix)
                 + (root.dailyTarget.since !== null
                     ? " (" + i18n.tr("Counted from:") + " " + Qt.formatTime(new Date(root.dailyTarget.since), "hh:mm") + ")"
                     : ""))

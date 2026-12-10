@@ -18,17 +18,28 @@ Grid {
     property int segmentHeight: 12
     property int fontSize: Kirigami.Theme.defaultFont.pixelSize
     property bool stacked: false
+    property string numberText: ""   // shown instead of the number when set
+    property string label: ""        // small caption before the gauge, above it when stacked
+    property int labelSize: Kirigami.Theme.smallFont.pixelSize
 
     readonly property int segments: 5
     readonly property int shownPercent: Math.round(percent)
     // From the number shown, so the gauge and the number always agree
     readonly property int litCount: Math.max(0, Math.min(segments, Math.ceil(shownPercent / (100 / segments))))
 
-    columns: stacked ? 1 : 2
+    columns: stacked ? 1 : (label !== "" ? 3 : 2)
     columnSpacing: Math.max(3, segmentWidth)
     rowSpacing: 1
     horizontalItemAlignment: Grid.AlignHCenter
     verticalItemAlignment: Grid.AlignVCenter
+
+    PlasmaComponents.Label {
+        visible: meter.label !== ""
+        text: meter.label
+        font.pixelSize: meter.labelSize
+        font.bold: true
+        opacity: 0.7
+    }
 
     Row {
         spacing: Math.max(1, Math.round(meter.segmentWidth / 2))
@@ -49,7 +60,7 @@ Grid {
     }
 
     PlasmaComponents.Label {
-        text: meter.shownPercent
+        text: meter.numberText !== "" ? meter.numberText : meter.shownPercent
         font.pixelSize: meter.fontSize
         font.bold: true
         color: meter.numberColor
