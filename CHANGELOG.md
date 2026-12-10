@@ -5,12 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.8.0] - 2026-12-10
 
 ### Added
 
-- **Segments panel style** (Panel tab → Style): each limit shows as a five-segment gauge with the number beside it, every segment standing for 20%. Lit segments take the usage colour, so the panel reads at a glance without rings or bars
-- **Daily target** (General tab → Display): the weekly limit shared evenly over the workdays of the weekly window (Mon–Fri, Sun–Thu or every day), summed up to the end of today (on the second of five workdays, 40%). A "Today" meter shows today's usage against today's allowance, the target minus the weekly usage at midnight: it starts at 0% every morning and reaches 100% when the weekly usage reaches today's target (66% used at midnight on the last workday and 70% now is 12%). When the widget did not see the usage at midnight (just installed, or the PC was off, and the usage grew in between, maybe on claude.ai or mobile), the day counts from the widget's first sample of today, and the popup says from when. On a day off with today's target already reached and nothing used today, the meter shows "—" instead of a red 100%. Every panel style adds it as one more meter, labelled "1d", the card popup as a third ring next to Session and Weekly, and the classic popup as a bar with what's left today, the target and the workdays left
+- **Segments panel style** (Panel tab → Style): each limit shows as a five-segment gauge with the number beside it (under it in a vertical panel), every segment standing for 20%. Lit segments take the usage colour, so the panel reads at a glance without rings or bars ([#46](https://github.com/izll/plasma-claude-usage/pull/46), thanks @EstebanBosse)
+- **Daily target** (General tab → Display): the weekly limit shared evenly over the workdays of the weekly window (Mon–Fri, Sun–Thu or every day), summed up to the end of today (on the second of five workdays, 40%). A "Today" meter shows today's usage against today's allowance, the target minus the weekly usage at midnight: it starts at 0% every morning and reaches 100% when the weekly usage reaches today's target (66% used at midnight on the last workday and 70% now is 12%). When the widget did not see the usage at midnight (just installed, or the PC was off, and the usage grew in between, maybe on claude.ai or mobile), the day counts from the widget's first sample of today, and the popup says from when. On a day off with today's target already reached and nothing used today, the meter shows "—" instead of a red 100%. Every panel style adds it as one more meter, labelled "1d", the card popup as a third ring next to Session and Weekly, and the classic popup as a bar with what's left today, the target and the workdays left ([#47](https://github.com/izll/plasma-claude-usage/pull/47), [#51](https://github.com/izll/plasma-claude-usage/pull/51), thanks @EstebanBosse)
 
 ### Changed
 
@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- An outage of Claude Code and the Claude API no longer says the same thing three times in the popup: components with the same status share one line in the status card ("⚠ Claude API, Claude Code: Major outage"), and the header shows only the coloured dot while the card below spells the status out. Hovering the dot still lists the affected components
-- The footer no longer stays on "Loading..." when an error is known but no data has loaded yet: an expired or rejected sign-in (401/403), a rate limit or a network error at startup without cache. Both footers (card and classic) now check every error state, not only the error message ([#44](https://github.com/izll/plasma-claude-usage/issues/44))
+- An outage of Claude Code and the Claude API no longer says the same thing three times in the popup: components with the same status share one line in the status card ("⚠ Claude API, Claude Code: Major outage"), and the header shows only the coloured dot while the card below spells the status out. Hovering the dot still lists the affected components ([#50](https://github.com/izll/plasma-claude-usage/pull/50), thanks @EstebanBosse)
+- The footer no longer stays on "Loading..." when an error is known but no data has loaded yet: an expired or rejected sign-in (401/403), a rate limit or a network error at startup without cache. Both footers (card and classic) now check every error state, not only the error message ([#44](https://github.com/izll/plasma-claude-usage/issues/44), [#45](https://github.com/izll/plasma-claude-usage/pull/45), thanks @igorgbr)
 
 ## [2.7.1] - 2026-12-02
 
@@ -362,6 +362,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable refresh interval
 - Error handling for login issues
 
+[2.8.0]: https://github.com/izll/plasma-claude-usage/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/izll/plasma-claude-usage/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/izll/plasma-claude-usage/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/izll/plasma-claude-usage/compare/v2.6.0...v2.6.1
