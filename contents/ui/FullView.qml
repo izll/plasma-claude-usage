@@ -317,6 +317,7 @@ Item {
                     delegate: ModelRow {
                         required property var modelData
                         label: root.modelUsage.length > 0 ? modelData.name : modelData.label
+                        note: root.modelUsage.length > 0 ? "" : root.limitResetNote(modelData)
                         percent: root.shown(modelData.percent)
                         barColor: (root.modelUsage.length > 0 && modelData.key === "fable")
                             ? "#D97757" : root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)

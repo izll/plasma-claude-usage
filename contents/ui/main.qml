@@ -959,7 +959,8 @@ PlasmoidItem {
                         if (entry.kind === "session" || entry.kind === "weekly_all") continue
                         var scope = entry.scope || {}
                         var label = (scope.model && scope.model.display_name) || scope.surface || entry.kind
-                        limits.push({ label: label, percent: entry.percent || 0 })
+                        limits.push({ label: label, percent: entry.percent || 0,
+                                      resetsAt: entry.resets_at ? new Date(entry.resets_at).getTime() : 0 })
                     }
                 } else {
                     if (data.seven_day_sonnet) limits.push({ label: "Sonnet", percent: data.seven_day_sonnet.utilization || 0 })
@@ -1459,6 +1460,14 @@ PlasmoidItem {
                                 color: Kirigami.Theme.textColor
                                 opacity: 0.6
                             }
+                        }
+
+                        PlasmaComponents.Label {
+                            property string resetNote: root.limitResetNote(modelData)
+                            visible: resetNote !== ""
+                            text: i18n.tr("Resets:") + " " + resetNote
+                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            color: Kirigami.Theme.disabledTextColor
                         }
                     }
                 }
@@ -2401,6 +2410,14 @@ PlasmoidItem {
     function checkForUpdate() {
         if (Plasmoid.configuration.enableUpdateCheck === false) return
         updateChecker.connectSource("curl -sS" + curlProxyArg() + " --max-time 10 https://registry.npmjs.org/@anthropic-ai/claude-code/latest 2>/dev/null")
+    }
+
+    // Reset countdown for a model limit, only when it differs from the weekly reset
+    function limitResetNote(entry) {
+        if (!entry || !entry.resetsAt) return ""
+        if (root.weeklyResetTime && Math.abs(entry.resetsAt - root.weeklyResetTime.getTime()) < 60000) return ""
+        void(root.nowTick)
+        return formatTimeRemaining(new Date(entry.resetsAt))
     }
 
     function formatTimeRemaining(resetTime) {

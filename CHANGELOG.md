@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Per-model reset countdown**: stores each model limit's own `resets_at` timestamp from the `limits` array and shows its reset countdown in both popups whenever it differs from the weekly reset time.
+
 ## [2.8.0] - 2026-12-10
 
 ### Added
