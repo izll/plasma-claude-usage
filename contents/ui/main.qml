@@ -161,6 +161,8 @@ PlasmoidItem {
     property string credsSub: ""
 
     property var tokenStats: []
+    property var modelCatalog: []  // [{id, name}] from GET /v1/models, newest first
+    property double modelCatalogFetchedAt: 0
 
     // v2.1: time-aware coloring, extra usage, installations, notifications
     property double nowTick: Date.now()
@@ -236,6 +238,8 @@ PlasmoidItem {
             root.modelLimits = legacyLimits
         }
         root.modelUsage = cache.models || []
+        root.modelCatalog = cache.modelCatalog || []
+        root.modelCatalogFetchedAt = cache.modelCatalogFetchedAt || 0
         root.usageSamples = cache.samples || []
         root.extraEnabled = cache.extraEnabled || false
         root.extraUsedCents = cache.extraUsed || 0
@@ -314,6 +318,8 @@ PlasmoidItem {
             sessionResetTs: root.sessionResetTime ? root.sessionResetTime.getTime() : null,
             weeklyResetTs: root.weeklyResetTime ? root.weeklyResetTime.getTime() : null,
             models: root.modelUsage,
+            modelCatalog: root.modelCatalog,
+            modelCatalogFetchedAt: root.modelCatalogFetchedAt,
             samples: root.usageSamples,
             extraEnabled: root.extraEnabled,
             extraUsed: root.extraUsedCents,
@@ -905,6 +911,37 @@ PlasmoidItem {
         }
     }
 
+    // Official model names from the Models API (works with the OAuth token)
+    Plasma5Support.DataSource {
+        id: modelsFetcher
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName)
+            var stdout = data["stdout"] || ""
+            var idx = stdout.lastIndexOf("\n")
+            if (idx < 0 || parseInt(stdout.substring(idx + 1)) !== 200) return
+            try {
+                var list = JSON.parse(stdout.substring(0, idx)).data || []
+                root.modelCatalog = list.map(function(m) {
+                    return { id: m.id, name: (m.display_name || m.id).replace(/^Claude /, "") }
+                })
+                root.modelCatalogFetchedAt = Date.now()
+                saveCache()
+                refreshTokenStats()  // re-label token stats with the new names
+            } catch (e) {
+                console.log("Claude Usage: models parse error:", e)
+            }
+        }
+    }
+
+    function fetchModelCatalog() {
+        var script = Qt.resolvedUrl("../scripts/fetch_usage.sh").toString().replace("file://", "")
+        var proxyEnv = root.proxyUrl ? "env CLAUDE_USAGE_PROXY=" + shQuote(root.proxyUrl) + " " : ""
+        modelsFetcher.connectSource(proxyEnv + "sh '" + script + "' " + credentialsFileExpr() + " 'v1/models?limit=1000'")
+    }
+
     function fetchUsageFromApi(force) {
         var now = Date.now()
         if (!force && root.lastFetchTime > 0 && (now - root.lastFetchTime) < root.minFetchIntervalMs) {
@@ -1004,6 +1041,7 @@ PlasmoidItem {
                     root.weeklyResetTime = new Date(sevenDay.resets_at)
                     root.weeklyReset = Qt.formatDateTime(root.weeklyResetTime, "MMM d, hh:mm")
                 }
+                if (!root.baseUrl && Date.now() - root.modelCatalogFetchedAt > 86400000) fetchModelCatalog()
 
                 root.lastUpdate = Qt.formatTime(new Date(), "hh:mm:ss")
                 root.lastSuccessTime = Date.now()
@@ -2179,6 +2217,9 @@ PlasmoidItem {
     }
 
     function prettyModelName(id) {
+        for (var i = 0; i < root.modelCatalog.length; i++) {
+            if (root.modelCatalog[i].id === id) return root.modelCatalog[i].name
+        }
         var m = id.match(/(fable|opus|sonnet|haiku)[-_ ]?(\d+(?:[.-]\d+)?)?/i)
         if (!m) return id
         var family = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase()
@@ -2194,6 +2235,10 @@ PlasmoidItem {
     }
 
     function modelDisplayName(key) {
+        // Newest catalog model of this family, e.g. "fable" -> "Fable 5.1"
+        for (var i = 0; i < root.modelCatalog.length; i++) {
+            if (root.modelCatalog[i].id.indexOf("-" + key + "-") !== -1) return root.modelCatalog[i].name
+        }
         if (key === "fable") return "Fable 5"
         if (key === "sonnet") return i18n.tr("Sonnet")
         if (key === "opus") return i18n.tr("Opus")

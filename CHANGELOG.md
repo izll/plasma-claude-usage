@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Model names from the Models API**: fetches `GET /v1/models` once a day (cached) with the OAuth token and uses official display names for token stats and `seven_day_<model>` rows, falling back to regex parsing when a model ID is not in the catalog.
+
 ## [2.8.0] - 2026-12-10
 
 ### Added
