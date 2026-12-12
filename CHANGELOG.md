@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Server limit severity in usage colours**: reads each entry's `severity` from the usage API `limits` array and lets a non-normal server severity raise the warning colour across all panel styles and both popups (local thresholds still apply).
+
 ## [2.8.0] - 2026-12-10
 
 ### Added

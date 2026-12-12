@@ -161,7 +161,7 @@ Item {
             Layout.preferredWidth: compact.dotSize
             Layout.preferredHeight: compact.dotSize
             radius: compact.dotSize / 2
-            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -170,7 +170,7 @@ Item {
             text: Math.round(root.shown(root.sessionUsagePercent)) + "%"
             font.pixelSize: compact.textFontSize
             font.bold: true
-            color: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct) : Kirigami.Theme.textColor
+            color: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct, root.sessionSeverity) : Kirigami.Theme.textColor
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -186,7 +186,7 @@ Item {
             Layout.preferredWidth: compact.dotSize
             Layout.preferredHeight: compact.dotSize
             radius: compact.dotSize / 2
-            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -195,7 +195,7 @@ Item {
             text: Math.round(root.shown(root.weeklyUsagePercent)) + "%"
             font.pixelSize: compact.textFontSize
             font.bold: true
-            color: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct) : Kirigami.Theme.textColor
+            color: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct, root.weeklySeverity) : Kirigami.Theme.textColor
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -214,7 +214,7 @@ Item {
 
                 Rectangle {
                     width: compact.dotSize; height: compact.dotSize; radius: compact.dotSize / 2
-                    color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                    color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                     opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -223,7 +223,7 @@ Item {
                     text: Math.round(root.shown(modelData.percent)) + "%"
                     font.pixelSize: compact.textFontSize
                     font.bold: true
-                    color: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct) : Kirigami.Theme.textColor
+                    color: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct, modelData.severity) : Kirigami.Theme.textColor
                     opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 }
             }
@@ -285,7 +285,7 @@ Item {
                     anchors.margins: 1
                     height: Math.max((parent.height - 2) * Math.min(root.shown(root.sessionUsagePercent) / 100, 1), 1)
                     radius: 2
-                    color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+                    color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
                 }
 
                 Rectangle {
@@ -331,7 +331,7 @@ Item {
                     anchors.margins: 1
                     height: Math.max((parent.height - 2) * Math.min(root.shown(root.weeklyUsagePercent) / 100, 1), 1)
                     radius: 2
-                    color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                    color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
                 }
 
                 Rectangle {
@@ -379,7 +379,7 @@ Item {
                         anchors.margins: 1
                         height: Math.max((parent.height - 2) * Math.min(root.shown(modelData.percent) / 100, 1), 1)
                         radius: 2
-                        color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                        color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                     }
 
                     Rectangle {
@@ -461,8 +461,8 @@ Item {
             visible: root.showUsageStats && root.effectivePanelStyle === "segments" && (Plasmoid.configuration.showSession !== false) && root.metricsVisible
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.sessionUsagePercent)
-            litColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
-            numberColor: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct) : Kirigami.Theme.textColor
+            litColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
+            numberColor: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct, root.sessionSeverity) : Kirigami.Theme.textColor
             stacked: compact.inVerticalPanel
             segmentWidth: compact.segmentWidth
             segmentHeight: compact.segmentHeight
@@ -474,8 +474,8 @@ Item {
             Layout.leftMargin: !root.isVerticalLayout && Plasmoid.configuration.showSession !== false ? Kirigami.Units.smallSpacing : 0
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.weeklyUsagePercent)
-            litColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
-            numberColor: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct) : Kirigami.Theme.textColor
+            litColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
+            numberColor: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct, root.weeklySeverity) : Kirigami.Theme.textColor
             stacked: compact.inVerticalPanel
             segmentWidth: compact.segmentWidth
             segmentHeight: compact.segmentHeight
@@ -491,8 +491,8 @@ Item {
                     ? Kirigami.Units.smallSpacing : 0
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 percent: root.shown(modelData.percent)
-                litColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
-                numberColor: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct) : Kirigami.Theme.textColor
+                litColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
+                numberColor: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct, modelData.severity) : Kirigami.Theme.textColor
                 stacked: compact.inVerticalPanel
                 segmentWidth: compact.segmentWidth
                 segmentHeight: compact.segmentHeight
@@ -524,7 +524,7 @@ Item {
             Layout.preferredHeight: compact.ringSize
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.sessionUsagePercent)
-            ringColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+            ringColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
             markerRel: root.useTimeAware && root.sessionTimePct >= 0 ? root.shownTime(root.sessionTimePct) / 100 : -1
             lineWidth: compact.ringLineWidth
             fontScale: compact.ringFontScale
@@ -543,7 +543,7 @@ Item {
             Layout.preferredHeight: compact.ringSize
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.weeklyUsagePercent)
-            ringColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+            ringColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
             markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.shownTime(root.weeklyTimePct) / 100 : -1
             lineWidth: compact.ringLineWidth
             fontScale: compact.ringFontScale
@@ -564,7 +564,7 @@ Item {
                 Layout.preferredHeight: compact.ringSize
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 percent: root.shown(modelData.percent)
-                ringColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                ringColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                 markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.shownTime(root.weeklyTimePct) / 100 : -1
                 lineWidth: compact.ringLineWidth
                 fontScale: compact.ringFontScale
