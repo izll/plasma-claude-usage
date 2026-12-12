@@ -161,6 +161,8 @@ PlasmoidItem {
     property string credsSub: ""
 
     property var tokenStats: []
+    property bool sessionActive: false  // is_active: the limit that binds right now
+    property bool weeklyActive: false
 
     // v2.1: time-aware coloring, extra usage, installations, notifications
     property double nowTick: Date.now()
@@ -236,6 +238,8 @@ PlasmoidItem {
             root.modelLimits = legacyLimits
         }
         root.modelUsage = cache.models || []
+        root.sessionActive = cache.sessionActive || false
+        root.weeklyActive = cache.weeklyActive || false
         root.usageSamples = cache.samples || []
         root.extraEnabled = cache.extraEnabled || false
         root.extraUsedCents = cache.extraUsed || 0
@@ -314,6 +318,8 @@ PlasmoidItem {
             sessionResetTs: root.sessionResetTime ? root.sessionResetTime.getTime() : null,
             weeklyResetTs: root.weeklyResetTime ? root.weeklyResetTime.getTime() : null,
             models: root.modelUsage,
+            sessionActive: root.sessionActive,
+            weeklyActive: root.weeklyActive,
             samples: root.usageSamples,
             extraEnabled: root.extraEnabled,
             extraUsed: root.extraUsedCents,
@@ -464,6 +470,8 @@ PlasmoidItem {
             root.weeklyUsagePercent = 0
             root.modelUsage = []
             root.modelLimits = []
+            root.sessionActive = false
+            root.weeklyActive = false
             root.usageSamples = []
             root.tokenStats = []
             updatePlanName()
@@ -953,13 +961,16 @@ PlasmoidItem {
 
                 // Model breakdown from limits array (newer API)
                 var limits = []
+                root.sessionActive = false
+                root.weeklyActive = false
                 if (data.limits && data.limits.length > 0) {
                     for (var i = 0; i < data.limits.length; i++) {
                         var entry = data.limits[i]
-                        if (entry.kind === "session" || entry.kind === "weekly_all") continue
+                        if (entry.kind === "session") { root.sessionActive = !!entry.is_active; continue }
+                        if (entry.kind === "weekly_all") { root.weeklyActive = !!entry.is_active; continue }
                         var scope = entry.scope || {}
                         var label = (scope.model && scope.model.display_name) || scope.surface || entry.kind
-                        limits.push({ label: label, percent: entry.percent || 0 })
+                        limits.push({ label: label, percent: entry.percent || 0, isActive: !!entry.is_active })
                     }
                 } else {
                     if (data.seven_day_sonnet) limits.push({ label: "Sonnet", percent: data.seven_day_sonnet.utilization || 0 })
@@ -1238,7 +1249,7 @@ PlasmoidItem {
                     RowLayout {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
-                            text: i18n.tr("Session (5hr)")
+                            text: i18n.tr("Session (5hr)") + (root.sessionActive ? " ●" : "")
                             font.bold: true
                         }
                         Item { Layout.fillWidth: true }
@@ -1288,7 +1299,7 @@ PlasmoidItem {
                     RowLayout {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
-                            text: i18n.tr("Weekly (7day)")
+                            text: i18n.tr("Weekly (7day)") + (root.weeklyActive ? " ●" : "")
                             font.bold: true
                         }
                         Item { Layout.fillWidth: true }
@@ -1426,7 +1437,7 @@ PlasmoidItem {
                         RowLayout {
                             Layout.fillWidth: true
                             PlasmaComponents.Label {
-                                text: modelData.label
+                                text: modelData.label + (modelData.isActive ? " ●" : "")
                                 font.bold: true
                             }
                             Item { Layout.fillWidth: true }
