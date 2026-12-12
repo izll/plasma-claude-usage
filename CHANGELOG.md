@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Even-pace line in the 7-day trend**: a dashed line goes from 0% at the start of each weekly window to 100% at its reset, so you can see if you use the weekly limit faster (trend above the line) or slower (below) than an even pace. Shown when "Time-proportional warnings" is on.
+
 ## [2.8.0] - 2026-12-10
 
 ### Added
