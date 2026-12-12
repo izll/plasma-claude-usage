@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Weekly usage breakdown by product**: shows the server-reported share of weekly usage per product (e.g. Claude Code, Chats, Cowork) from `seven_day_breakdown` in the model section of both popups.
+
 ## [2.8.0] - 2026-12-10
 
 ### Added
