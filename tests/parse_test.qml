@@ -35,7 +35,11 @@ Item {
         eq("label model", P.limitLabel(F.LIMIT_WEEKLY_FABLE), "Fable")
         eq("label surface obj", P.limitLabel(F.LIMIT_SURFACE_OBJ), "Cowork")
         eq("label surface str", P.limitLabel(F.LIMIT_SURFACE_STR), "Claude Code")
-        eq("label kind", P.limitLabel({ kind: "weekly_other" }), "weekly_other")
+        eq("label kind", P.limitLabel({ kind: "weekly_other" }), "Weekly other")
+        eq("label team weekly", P.limitLabel({ kind: "team_weekly", scope: null }), "Team weekly")
+        eq("scope model", P.limitScope(F.LIMIT_WEEKLY_FABLE), "model")
+        eq("scope surface", P.limitScope(F.LIMIT_SURFACE_STR), "surface")
+        eq("scope none", P.limitScope({ kind: "team_daily" }), "")
         eq("plan max20", P.planName(F.AUTH_IN), "Max 20x")
         eq("plan max5", P.planName({ planTier: "max_5x", subscriptionType: "max" }), "Max 5x")
         eq("plan pro", P.planName({ planTier: "pro", subscriptionType: "pro" }), "Pro")
@@ -61,7 +65,7 @@ Item {
         eq("live weekly reset", u.weeklyResetsAt, Date.parse("2026-12-15T16:00:00.011Z"))
         eq("live no session", [u.session, u.sessionKnown, u.sessionResetsAt, u.sessionActive, u.sessionSeverity], [0, false, 0, false, ""])
         eq("live models", u.modelLimits, [{ label: "Fable", percent: 6, isActive: false,
-                                            resetsAt: Date.parse("2026-12-15T16:00:00.011Z"), severity: "normal" }])
+                                            resetsAt: Date.parse("2026-12-15T16:00:00.011Z"), severity: "normal", scope: "model" }])
         eq("live modelUsage", u.modelUsage, [])
         eq("live families", [u.hasSonnet, u.hasOpus], [false, false])
         eq("live extra", u.extra, { enabled: false, unlimited: false, usedCents: 0, limitCents: 0,
@@ -101,12 +105,25 @@ Item {
         eq("limits null account kept", nullLimits.account.plan, "Max 20x")
 
         var limited = run([F.authLine(0, F.AUTH_IN), "REPORT " + F.assistantLine(F.report(null)),
-                           "RESULT " + F.resultLine({ text: "Usage is rate limited, try again later" }), "STATUS 0 0 0"])
+                           "RESULT " + F.resultLine({ text: "Usage is rate limited until 5:00pm" }), "STATUS 0 0 0"])
         eq("limits null rate limited", limited.state, "ratelimited")
+        var lastKnown = run([F.authLine(0, F.AUTH_IN), "REPORT " + F.assistantLine(F.report(null)),
+                             "RESULT " + F.resultLine({ text: "Showing last-known usage" }), "STATUS 0 0 0"])
+        eq("limits null last-known", lastKnown.state, "ratelimited")
+        // review #3d: a tip that merely mentions rate limits is not a rate limit
+        var tip = run([F.authLine(0, F.AUTH_IN), "REPORT " + F.assistantLine(F.report(null)),
+                       "RESULT " + F.resultLine({ text: "Tip: avoid hitting your rate limit, run /clear. Too many requests? Usage is rate limited" }),
+                       "STATUS 0 0 0"])
+        eq("limits null tip text", tip.state, "unavailable")
 
+        // review #3f: rate_limits null with a good sign-in is no data, not re-login
         var nullRates = run([F.authLine(0, F.AUTH_IN), "REPORT " + F.assistantLine(F.report()),
                              "RESULT " + F.resultLine(), "STATUS 0 0 0"])
-        eq("rate_limits null", nullRates.state, "tokenerror")
+        eq("rate_limits null", nullRates.state, "unavailable")
+        // review #3a: usage_report null
+        var nullReport = run([F.authLine(0, F.AUTH_IN), "REPORT " + F.assistantLine(null),
+                              "RESULT " + F.resultLine(), "STATUS 0 0 0"])
+        eq("usage_report null", nullReport.state, "network")
 
         var apiKey = run([F.authLine(0, F.AUTH_APIKEY), "REPORT " + F.assistantLine(F.report()),
                           "RESULT " + F.resultLine(), "STATUS 0 0 0"])
@@ -121,6 +138,20 @@ Item {
         var expired = run([F.authLine(1, F.AUTH_OUT_EXPIRED)])
         eq("sign-in expired", [expired.state, expired.reason], ["signedout", "time_limit"])
         eq("auth no json", run(["AUTH 1 error: unknown command 'auth'"]).state, "tooold")
+        // review #3b: a timed-out auth status is a network state; JSON after junk is read
+        eq("auth timeout", run(["AUTH 124 "]).state, "network")
+        var junk = run(["AUTH 0 Welcome back! motd text " + JSON.stringify(F.AUTH_IN),
+                        "REPORT " + F.assistantLine(F.report([F.LIMIT_WEEKLY_ALL])), "RESULT " + F.resultLine(), "STATUS 0 0 0"])
+        eq("auth junk before json", [junk.state, junk.account.plan], ["ok", "Max 20x"])
+        // review #3f: re-login only for an expired sign-in or a failed authentication
+        var authExpired = JSON.parse(JSON.stringify(F.AUTH_IN))
+        authExpired.loginExpiresAt = "2020-01-01T00:00:00Z"
+        eq("signed in but expired", run([F.authLine(0, authExpired), "STATUS 0 0 0"]).state, "tokenerror")
+        eq("stderr auth failure", run([F.authLine(0, F.AUTH_IN), "STDERR API Error: authentication_failed", "STATUS 1 0 0"]).state, "tokenerror")
+        // review #3c: an older claude rejecting a flag
+        var old = run([F.authLine(0, F.AUTH_IN), "STDERR error: unknown option '--safe-mode'", "STATUS 1 0 0"])
+        eq("unknown option", old.state, "tooold")
+        eq("no private state folder", run([F.authLine(0, F.AUTH_IN), "ERROR state folder is a link"]).state, "network")
         eq("no auth line", run(["STATUS 0 0 0"]).state, "network")
 
         // Signed in, /usage answered without usage_report (older Claude Code)

@@ -58,16 +58,31 @@ function emptyUsage() {
     }
 }
 
+function scopeName(v) {
+    if (!v) return ""
+    if (typeof v === "string") return v
+    return v.display_name ? String(v.display_name) : ""
+}
+
+// What a row is scoped to: "model", "surface", or "" (only a kind)
+function limitScope(entry) {
+    var scope = (entry && entry.scope) || {}
+    if (scopeName(scope.model)) return "model"
+    if (scopeName(scope.surface)) return "surface"
+    return ""
+}
+
+// "team_weekly" -> "Team weekly"
+function kindLabel(kind) {
+    var s = String(kind || "").replace(/_/g, " ").trim()
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""
+}
+
 // The name of a scoped limit: model, then surface (an object with
-// display_name; a plain string is accepted too), then the kind.
+// display_name; a plain string is accepted too), then the readable kind.
 function limitLabel(entry) {
     var scope = (entry && entry.scope) || {}
-    var pick = function(v) {
-        if (!v) return ""
-        if (typeof v === "string") return v
-        return v.display_name ? String(v.display_name) : ""
-    }
-    return pick(scope.model) || pick(scope.surface) || String((entry && entry.kind) || "")
+    return scopeName(scope.model) || scopeName(scope.surface) || kindLabel(entry && entry.kind)
 }
 
 function deriveFamilies(u) {
@@ -104,7 +119,8 @@ function applyLimits(u, limits) {
             percent: num(entry.percent),
             isActive: !!entry.is_active,
             resetsAt: parseIsoMs(entry.resets_at),
-            severity: entry.severity ? String(entry.severity) : ""
+            severity: entry.severity ? String(entry.severity) : "",
+            scope: limitScope(entry)
         })
     }
 }
@@ -165,9 +181,9 @@ function parseOauthUsage(data) {
         for (var k in keep) u[k] = keep[k]
     } else {
         if (data.seven_day_sonnet) u.modelLimits.push({ label: "Sonnet", percent: num(data.seven_day_sonnet.utilization),
-                                                        isActive: false, resetsAt: 0, severity: "" })
+                                                        isActive: false, resetsAt: 0, severity: "", scope: "model" })
         if (data.seven_day_opus) u.modelLimits.push({ label: "Opus", percent: num(data.seven_day_opus.utilization),
-                                                      isActive: false, resetsAt: 0, severity: "" })
+                                                      isActive: false, resetsAt: 0, severity: "", scope: "model" })
     }
     var nonModelKeys = ["oauth_apps", "cowork", "omelette"]
     for (var key in data) {
@@ -201,14 +217,16 @@ function planName(auth) {
 // Line protocol of usage_report.sh:
 //   NOCLI                       Claude Code not found (nothing else follows)
 //   AUTH <exit> <json>          `claude auth status --json`
+//   ERROR <reason>              no private state folder (no data this time)
 //   BUSY                        another run held the lock too long
 //   UNSAFE <reason>             the run used turns or cost money: stop polling
 //   HOOKS <n>                   hook events seen in the run (logged)
 //   REPORT <json>               the stream-json assistant line (usage_report)
 //   RESULT <json>               the stream-json result line
+//   STDERR <text>               claude's error output when it gave no answer
 //   STATUS <exit> <cached> <age_s>
 function parseRunnerOutput(text) {
-    var run = { nocli: false, auth: null, busy: false, unsafe: "", hooks: 0,
+    var run = { nocli: false, auth: null, busy: false, error: "", stderr: "", unsafe: "", hooks: 0,
                 report: null, result: null, status: null }
     var lines = String(text || "").split("\n")
     for (var i = 0; i < lines.length; i++) {
@@ -221,11 +239,18 @@ function parseRunnerOutput(text) {
         } else if (tag === "AUTH") {
             var sp2 = rest.indexOf(" ")
             var rc = parseInt(sp2 < 0 ? rest : rest.substring(0, sp2))
+            var body = sp2 < 0 ? "" : rest.substring(sp2 + 1)
+            // A login profile or a warning may print before the JSON
+            var brace = body.indexOf("{")
             var data = null
-            try { data = JSON.parse(sp2 < 0 ? "" : rest.substring(sp2 + 1)) } catch (e) { data = null }
+            try { data = brace < 0 ? null : JSON.parse(body.substring(brace)) } catch (e) { data = null }
             run.auth = { rc: isNaN(rc) ? -1 : rc, data: (data && typeof data === "object") ? data : null }
         } else if (tag === "BUSY") {
             run.busy = true
+        } else if (tag === "ERROR") {
+            run.error = rest || "unknown"
+        } else if (tag === "STDERR") {
+            run.stderr = rest
         } else if (tag === "UNSAFE") {
             run.unsafe = rest || "unknown"
         } else if (tag === "HOOKS") {
@@ -242,10 +267,14 @@ function parseRunnerOutput(text) {
     return run
 }
 
-// Matched against the result text only when the run failed or gave no limits.
-// No bare status codes: the /usage text has request counts in it.
-var AUTH_FAILURE = /authentication_failed|authentication failed|invalid (api key|bearer)|oauth token (has )?expired|token (has )?expired|please run \/login|run \/login/i
-var RATE_LIMITED = /rate[ _-]?limit|too many requests/i
+// Matched only against a failed run's output, never the /usage text itself
+// (its tips are free-form). No bare status codes: it has request counts.
+var AUTH_FAILURE = /authentication_failed|authentication failed|oauth token (has )?expired|invalid bearer/i
+// Claude Code's own phrases for a rate-limited usage fetch, never a bare
+// "rate limit"
+var RATE_LIMITED = /rate limited until|last-known usage/i
+// An older claude rejecting a flag or command
+var CLI_TOO_OLD = /unknown option|error: unknown|unknown command/i
 
 function resultText(run) {
     var parts = []
@@ -261,13 +290,15 @@ function resultText(run) {
 //   ok              usage in .usage
 //   nocli           Claude Code not installed
 //   signedout       .reason "time_limit" when the sign-in ran out
-//   tooold          Claude Code without usage_report (or auth status)
+//   tooold          Claude Code without usage_report (or auth status), or
+//                   one that rejects a flag
 //   unsafe          the run used turns or money: stop polling (.reason)
 //   busy            no data this time, nothing changed
-//   network         timeout / no report: keep the cache
-//   unavailable     report without limits: keep the cache
-//   ratelimited     the usage request was rate limited
-//   tokenerror      signed in, but the usage request was refused: run /login
+//   network         timeout / no report / no state folder: keep the cache
+//   unavailable     report without (rate) limits: keep the cache
+//   ratelimited     Claude Code says the usage fetch is rate limited
+//   tokenerror      the sign-in ran out (loginExpiresAt) or authentication
+//                   failed: run /login
 //   notsubscription signed in without a Claude subscription (API key, cloud)
 // .auth carries email/plan/authMethod whenever auth status answered.
 function interpretRun(run, nowMs) {
@@ -280,19 +311,30 @@ function interpretRun(run, nowMs) {
     if (a) out.account = { email: a.email ? String(a.email) : "", plan: planName(a),
                            authMethod: a.authMethod ? String(a.authMethod) : "", loggedIn: !!a.loggedIn }
     if (!a) {
-        // auth status without JSON: a Claude Code too old to have it
-        out.state = "tooold"
-        out.reason = "auth status gave no JSON (exit " + run.auth.rc + ")"
+        var arc = run.auth.rc
+        if (arc === 124 || arc === 137 || arc === 143) {
+            // auth status timed out: nothing known about the sign-in
+            out.state = "network"
+            out.reason = "auth status timed out (exit " + arc + ")"
+        } else {
+            // auth status without JSON: a Claude Code too old to have it
+            out.state = "tooold"
+            out.reason = "auth status gave no JSON (exit " + arc + ")"
+        }
         return out
     }
+    var exp = parseIsoMs(a.loginExpiresAt)
+    var expired = exp > 0 && exp <= (nowMs || Date.now())
     if (run.auth.rc !== 0 || !a.loggedIn) {
         out.state = "signedout"
-        var exp = parseIsoMs(a.loginExpiresAt)
-        out.reason = exp > 0 && exp <= (nowMs || Date.now()) ? "time_limit" : ""
+        out.reason = expired ? "time_limit" : ""
         return out
     }
+    // Signed in, but the sign-in has run out: a re-login is needed
+    if (expired) { out.state = "tokenerror"; out.reason = "loginExpiresAt passed"; return out }
     if (run.unsafe) { out.state = "unsafe"; out.reason = run.unsafe; return out }
     if (run.busy) { out.state = "busy"; return out }
+    if (run.error) { out.state = "network"; out.reason = run.error; return out }
 
     // Second line of defence next to the script's own check
     if (run.result && (num(run.result.num_turns) > 0 || num(run.result.total_cost_usd) > 0)) {
@@ -302,31 +344,39 @@ function interpretRun(run, nowMs) {
     }
 
     var exit = run.status ? run.status.exit : -1
-    var text = resultText(run)
     var isError = !!(run.result && run.result.is_error)
+    // Error output only: a failed result's text and claude's stderr
+    var failText = (isError || exit !== 0 ? resultText(run) + "\n" : "") + (run.stderr || "")
     if (exit === 124 || exit === 137 || exit === 143) { out.state = "network"; out.reason = "timeout"; return out }
+    if (AUTH_FAILURE.test(failText)) { out.state = "tokenerror"; out.reason = "authentication failed"; return out }
 
-    var hasReport = !!(run.report && Object.prototype.hasOwnProperty.call(run.report, "usage_report"))
+    var hasReport = !!(run.report && run.report.usage_report)
     if (!hasReport) {
-        if ((isError || exit !== 0) && AUTH_FAILURE.test(text)) { out.state = "tokenerror"; return out }
-        if (isError && RATE_LIMITED.test(text)) { out.state = "ratelimited"; return out }
+        if (CLI_TOO_OLD.test(run.stderr || "")) { out.state = "tooold"; out.reason = run.stderr; return out }
+        if (RATE_LIMITED.test(failText)) { out.state = "ratelimited"; return out }
         // An assistant line from /usage without usage_report: an older Claude Code
-        if (run.report && exit === 0 && !isError) { out.state = "tooold"; out.reason = "no usage_report"; return out }
+        if (run.report && !Object.prototype.hasOwnProperty.call(run.report, "usage_report") && exit === 0 && !isError) {
+            out.state = "tooold"
+            out.reason = "no usage_report"
+            return out
+        }
         out.state = "network"
-        out.reason = "no report (exit " + exit + ")"
+        out.reason = "no report (exit " + exit + (run.stderr ? ", " + run.stderr : "") + ")"
         return out
     }
 
-    var report = run.report.usage_report || {}
+    var report = run.report.usage_report
     if (!report.rate_limits) {
+        // A sign-in without a subscription has no limits; otherwise Claude
+        // Code could not fetch them this time: keep the cache, try again.
         out.state = out.account && out.account.authMethod && out.account.authMethod !== "claude.ai"
-            ? "notsubscription" : "tokenerror"
+            ? "notsubscription" : "unavailable"
         out.reason = "rate_limits null"
         return out
     }
     var usage = parseUsageReport(report)
     if (!usage) {
-        out.state = RATE_LIMITED.test(text) ? "ratelimited" : "unavailable"
+        out.state = RATE_LIMITED.test(resultText(run)) ? "ratelimited" : "unavailable"
         out.reason = "limits null"
         return out
     }
