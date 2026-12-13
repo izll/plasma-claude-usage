@@ -28,7 +28,7 @@ runner() {
     env -i PATH=/usr/bin:/bin HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" \
         CLAUDE_USAGE_CLI="${CLI-$FAKE}" FAKE_LOG="$WORK/log" FAKE_MODE="${MODE:-ok}" \
         FAKE_SLEEP="${SLEEP:-2}" CLAUDE_USAGE_TTL="${TTL:-60}" CLAUDE_USAGE_TIMEOUT="${TMO:-60}" \
-        ${CFG:+CLAUDE_CONFIG_DIR="$CFG"} sh "$SCRIPT" "$@"
+        ${CFG:+CLAUDE_CONFIG_DIR="$CFG"} ${FAKE_EMAIL:+FAKE_EMAIL="$FAKE_EMAIL"} sh "$SCRIPT" "$@"
 }
 reset_state() { rm -rf "$WORK/run/claude-usage-widget" "$WORK/log"; }
 
@@ -147,6 +147,89 @@ OUT=$(env -i PATH=/usr/bin:/bin HOME="$WORK/home" CLAUDE_USAGE_CLI="$FAKE" FAKE_
 check "no runtime dir works" has '^STATUS 0 0 0'
 check "fallback dir 700" [ "$(stat -c %a "$FALLBACK")" = "700" ]
 [ "$HAD_FALLBACK" = 0 ] && rm -rf "$FALLBACK"
+
+reports() { ls "$WORK/run/claude-usage-widget"/*.report 2>/dev/null | wc -l | tr -d ' '; }
+temps() { ls -A "$WORK/run/claude-usage-widget" 2>/dev/null | grep -c '^\.'; }
+
+# 17. A timeout writes no report into the shared cache (review #1)
+reset_state
+OUT=$(MODE=slow SLEEP=5 TMO=1 runner poll)
+check "timeout no cache" [ "$(reports)" = "0" ]
+check "timeout no temp files" [ "$(temps)" = "0" ]
+OUT=$(runner poll)
+check "after timeout a fresh run" [ "$(line STATUS)" = "STATUS 0 0 0" ]
+
+# 18. Stopped with SIGTERM during the run: no report, no temp files (review #1)
+reset_state
+CFG="$WORK/cfg-a" MODE=slow SLEEP=2 runner poll >"$WORK/out-term" &
+RPID=$!
+sleep 0.7
+# runner() is a subshell running env -i sh: signal the sh script itself
+SPID=$(pgrep -f "sh $SCRIPT poll" | head -n 1)
+[ -n "$SPID" ] && kill -TERM "$SPID"
+wait "$RPID" 2>/dev/null
+check "term no report" [ "$(reports)" = "0" ]
+check "term no temp files" [ "$(temps)" = "0" ]
+check "term no status" sh -c "! grep -q '^STATUS 0' '$WORK/out-term'"
+
+# 19. A result without num_turns / total_cost_usd is unknown, not UNSAFE (review #2)
+reset_state
+OUT=$(MODE=nocost runner poll)
+check "missing cost not unsafe" sh -c "! printf '%s' \"\$1\" | grep -q '^UNSAFE'" _ "$OUT"
+check "missing cost no marker" [ -z "$(ls "$WORK/run/claude-usage-widget"/*.unsafe 2>/dev/null)" ]
+
+# 20. An older claude rejecting a flag: STDERR line, sanitised (review #3c)
+reset_state
+OUT=$(MODE=badflag runner poll)
+check "stderr line" has "^STDERR error: unknown option '--safe-mode'"
+check "stderr token masked" sh -c "! printf '%s' \"\$1\" | grep -q 'SECRET'" _ "$OUT"
+check "badflag status" [ "$(line STATUS)" = "STATUS 1 0 0" ]
+
+# 21. The assistant line with usage_report is kept, not the first one (review #3e)
+reset_state
+OUT=$(MODE=twoassist runner poll)
+check "usage_report line kept" has '^REPORT .*"usage_report"'
+check "one report line" [ "$(printf '%s\n' "$OUT" | grep -c '^REPORT ')" = "1" ]
+
+# 22. The state folder must be ours, not a link (review #4)
+reset_state
+mkdir -p "$WORK/elsewhere"
+ln -s "$WORK/elsewhere" "$WORK/run/claude-usage-widget"
+OUT=$(runner poll)
+check "symlinked state refused" has '^ERROR '
+check "nothing written through link" [ -z "$(ls -A "$WORK/elsewhere")" ]
+check "no run through link" [ "$(runs)" = "0" ]
+rm -f "$WORK/run/claude-usage-widget"
+mkdir -m 755 "$WORK/run/claude-usage-widget"
+OUT=$(runner poll)
+check "own folder tightened" [ "$(stat -c %a "$WORK/run/claude-usage-widget")" = "700" ]
+check "own folder works" [ "$(line STATUS)" = "STATUS 0 0 0" ]
+
+# 23. Another account in the same folder gets its own report (review #8)
+reset_state
+OUT=$(CFG="$WORK/cfg-a" runner poll)
+OUT=$(CFG="$WORK/cfg-a" FAKE_EMAIL=other@example.invalid runner poll)
+check "account keyed" [ "$(reports)" = "2" ]
+check "account runs" [ "$(runs)" = "2" ]
+check "account not in clear" sh -c "! grep -rq 'example.invalid' '$WORK/run/claude-usage-widget' && ! ls '$WORK/run/claude-usage-widget' | grep -q example"
+
+# 24. which mode and the lookup order (review #7): PATH first, then ~/.local/bin
+reset_state
+mkdir -p "$WORK/bin" "$WORK/home/.local/bin"
+ln -sf "$FAKE" "$WORK/bin/claude"
+OUT=$(env -i PATH="$WORK/bin:/usr/bin:/bin" HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" sh "$SCRIPT" which)
+check "which on PATH" [ "$OUT" = "CLI $WORK/bin/claude" ]
+ln -sf "$FAKE" "$WORK/home/.local/bin/claude"
+OUT=$(env -i PATH="/usr/bin:/bin" HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" sh "$SCRIPT" which)
+check "which in ~/.local/bin" [ "$OUT" = "CLI $WORK/home/.local/bin/claude" ]
+OUT=$(env -i PATH="/usr/bin:/bin" HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" CLAUDE_USAGE_HOME_LOOKUP=0 sh "$SCRIPT" which)
+check "which none" [ "$OUT" = "NOCLI" ]
+
+# 25. auth status runs in the safe environment and folder (review #6): the
+# fake exits 97 otherwise, so AUTH 0 proves it
+reset_state
+OUT=$(runner auth)
+check "auth safe env" has '^AUTH 0 '
 
 echo "runner_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
