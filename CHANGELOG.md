@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Default terminal**: Sign in, Open Claude and the update button open the terminal set in System Settings > Default Applications when it is kitty, alacritty, ghostty, foot, wezterm or xterm: the widget reads `TerminalApplication` from `kdeglobals` and passes the command after `-e`. With any other terminal, or without that setting, the first installed of konsole, gnome-terminal, xfce4-terminal and xterm opens
+
 ## [2.9.0] - 2026-12-13
 
 ### Added
