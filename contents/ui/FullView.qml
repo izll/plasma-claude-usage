@@ -443,6 +443,8 @@ Item {
                 TrendChart {
                     Layout.fillWidth: true; Layout.preferredHeight: Kirigami.Units.gridUnit * 2.2
                     samples: root.usageSamples; lineColor: full.accent
+                    resetTime: root.useTimeAware ? root.weeklyResetTime : null
+                    paceColor: Qt.alpha(Kirigami.Theme.textColor, 0.5)
                 }
             }
         }

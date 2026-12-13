@@ -1563,6 +1563,8 @@ PlasmoidItem {
                     Layout.preferredHeight: 60
                     samples: root.usageSamples
                     lineColor: "#D97757"
+                    resetTime: root.useTimeAware ? root.weeklyResetTime : null
+                    paceColor: Qt.alpha(Kirigami.Theme.textColor, 0.5)
                 }
             }
         }
