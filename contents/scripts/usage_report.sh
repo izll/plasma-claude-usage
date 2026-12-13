@@ -120,10 +120,14 @@ if [ "$CACHED" -eq 0 ]; then
     trap 'rm -f "$RAW" "$TMP"' EXIT HUP INT TERM
 
     # Hooks off, no transcript, no MCP servers, user settings only, run from
-    # the runtime dir so no project settings or CLAUDE.md apply. Skipping
-    # non-essential traffic roughly halves the run time.
-    ( cd "$RUNTIME" && DISABLE_AUTOUPDATER=1 ENABLE_CLAUDEAI_MCP_SERVERS=false \
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    # the runtime dir so no project settings or CLAUDE.md apply. Telemetry
+    # and error reporting off. NOT CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:
+    # with it (Claude Code 2.1.339) usage_report.rate_limits.limits is null
+    # unless another run fetched the limits in the last few minutes, while
+    # the run takes about as long without it.
+    ( unset CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+      cd "$RUNTIME" && DISABLE_AUTOUPDATER=1 ENABLE_CLAUDEAI_MCP_SERVERS=false \
+        DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_BUG_COMMAND=1 \
         nice -n 10 timeout -k 5 "$TIMEOUT" "$CLAUDE" -p "/usage" \
             --output-format stream-json --verbose --no-session-persistence \
             --settings '{"disableAllHooks":true}' --setting-sources user \

@@ -40,7 +40,10 @@ for need in " --output-format stream-json " " --no-session-persistence " \
 done
 [ "$DISABLE_AUTOUPDATER" = "1" ] || exit 99
 [ "$ENABLE_CLAUDEAI_MCP_SERVERS" = "false" ] || exit 99
-[ "$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" = "1" ] || exit 99
+[ "$DISABLE_TELEMETRY" = "1" ] || exit 99
+[ "$DISABLE_ERROR_REPORTING" = "1" ] || exit 99
+# It nulls the limits in the report (see usage_report.sh)
+[ -z "$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" ] || exit 99
 # Never run inside a project
 [ "$(pwd -P)" = "$(cd "${XDG_RUNTIME_DIR:-/tmp}" && pwd -P)" ] || exit 99
 

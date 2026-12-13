@@ -125,6 +125,13 @@ OUT=$(MODE=noreport runner poll)
 check "noreport assistant" has '^REPORT {"type":"assistant"'
 check "noreport status" [ "$(line STATUS)" = "STATUS 0 0 0" ]
 
+# 14b. An inherited CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is dropped for
+# the run (it nulls the limits); the fake exits 99 if it sees it
+reset_state
+OUT=$(env -i PATH=/usr/bin:/bin HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" CLAUDE_USAGE_CLI="$FAKE" \
+    FAKE_LOG="$WORK/log" CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 sh "$SCRIPT" poll)
+check "nonessential var dropped" [ "$(line STATUS)" = "STATUS 0 0 0" ]
+
 # 15. auth mode prints AUTH only
 reset_state
 OUT=$(runner auth)
