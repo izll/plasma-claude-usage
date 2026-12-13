@@ -37,7 +37,7 @@ A KDE Plasma 6 widget that displays your Claude Code usage statistics in the tas
 
 - KDE Plasma 6.0 or later
 - Claude Code CLI installed and signed in with a Claude subscription (Pro, Max, Team or Enterprise), a version whose `claude -p "/usage"` reports `usage_report` (tested with 2.1.339)
-- `flock`, `timeout`, `nice` and `cksum` (util-linux and coreutils, present on every Linux desktop)
+- `flock`, `timeout`, `nice` and `sha256sum` (util-linux and coreutils, present on every Linux desktop)
 
 ## Installation
 
@@ -78,7 +78,7 @@ Right-click the widget and select **Configure...** to open the settings. They ar
 - **Popup**: card or classic style, scrolling, desktop background opacity, card order, quick links
 - **Account**: Claude config folder, custom usage endpoint, proxy
 
-The refresh interval is at least 3 minutes when the usage comes from Claude Code: every refresh starts Claude Code for a few seconds.
+The refresh interval is at least 3 minutes when the usage comes from Claude Code: every refresh starts Claude Code for a few seconds. While no Claude Code process is running, only your other devices can change the usage, so the widget then refreshes every 30 minutes at most; it fetches at once when Claude Code starts, and **Refresh** always does.
 
 ### Claude Config Folder (optional)
 
@@ -119,7 +119,7 @@ The widget asks Claude Code for the usage, the same numbers `/usage` shows in a 
 
 1. `contents/scripts/usage_report.sh` finds `claude` (on `PATH`, in `~/.local/bin`, or through a login shell) and runs `claude auth status --json` for the sign-in, the e-mail and the plan. Signed out, it stops here.
 2. Signed in, it runs `claude -p "/usage" --output-format stream-json` and passes on the `usage_report` Claude Code prints. `/usage` is a local command: it sends no prompt, uses no turns and costs nothing. The run has hooks, MCP servers, project settings and session transcripts turned off (`--settings '{"disableAllHooks":true}' --setting-sources user --strict-mcp-config --safe-mode --no-session-persistence`), runs from `$XDG_RUNTIME_DIR` under `nice` with a 60-second timeout, and takes about 6 seconds and 180 MB for that time.
-3. The report is kept for 60 seconds in `$XDG_RUNTIME_DIR/claude-usage-widget/` (mode 700), so several widgets on one account share one run per refresh.
+3. The report is kept for 60 seconds in `$XDG_RUNTIME_DIR/claude-usage-widget/` (a folder of your own, mode 700; without `XDG_RUNTIME_DIR`, `/tmp/claude-usage-widget-<uid>`), named after a hash of the config folder and the account, so several widgets on one account share one run per refresh and another account never sees it. A run that times out or is stopped leaves no report behind.
 4. `contents/ui/usageparse.js` turns the report into the session, weekly and per-model limits, their reset times, severity and the limit that applies now, and the extra usage.
 
 If a run ever reports turns or cost, the script stops every further run and the widget says "Claude Code's /usage output changed. Update the widget." until the Refresh button finds a clean run again.
@@ -156,7 +156,7 @@ Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-an
 - The kept report (limits and percentages, no tokens) lives in `$XDG_RUNTIME_DIR`, readable only by you, and is gone after a reboot. The widget's own cache holds the same numbers, your plan name and the trend samples.
 - Nothing is sent anywhere except by Claude Code itself to Anthropic, and the optional status, Claude Code version and KDE Store checks.
 
-The widget does run `/usage` on a timer (every 5 minutes by default, 3 at least). That is automated use of Claude Code; if in doubt, raise the interval.
+The widget does run `/usage` on a timer (every 5 minutes by default, 3 at least, 30 while Claude Code is not running). That is automated use of Claude Code; if in doubt, raise the interval.
 
 ## Troubleshooting
 
@@ -171,15 +171,15 @@ The popup's **Sign in** button runs `claude auth login` in a terminal. While sig
 
 ### "Claude Code not installed" error
 
-The widget runs Claude Code to get the usage. [Install it](https://code.claude.com/docs/en/setup); `claude` must be on `PATH`, in `~/.local/bin`, or found by `bash -lc 'command -v claude'`.
+The widget runs Claude Code to get the usage. [Install it](https://code.claude.com/docs/en/setup); `claude` must be on `PATH`, in `~/.local/bin` or `~/.claude/local`, or found by `bash -lc 'command -v claude'` (looked for in that order).
 
 ### "Re-login required" error
 
-Claude Code is signed in but could not fetch the usage (the sign-in was refused, or it lacks the profile scope). Open Claude Code and run `/login`; the popup's **Open Claude** button opens it.
+Claude Code's sign-in has run out or was refused (`claude auth status` shows an expiry in the past, or the run failed with an authentication error). Open Claude Code and run `/login`; the popup's **Open Claude** button opens it.
 
 ### "Claude Code is too old to report usage" error
 
-Your Claude Code prints no `usage_report`. Update it with `claude update` (or the popup's **Update** button).
+Your Claude Code prints no `usage_report`, has no `auth status`, or rejects one of the flags the widget uses. Update it with `claude update` (or the popup's **Update** button).
 
 ### "Usage needs a Claude subscription sign-in" error
 
@@ -191,11 +191,11 @@ A `/usage` run reported turns or cost, so the widget stopped running it. Update 
 
 ### "Network error - showing cached data"
 
-Claude Code could not fetch the usage in time (offline, a timeout, or a report without limits). The widget keeps the last data, dims it when it gets old, and tries again at the next refresh.
+Claude Code could not fetch the usage this time (offline, a timeout, or a report without limits), or the widget's state folder is not private (logged as `ERROR`). The widget keeps the last data, dims it when it gets old, and tries again at the next refresh.
 
 ### "Rate limited" error
 
-The usage request was rate limited. The widget keeps the last data and tries again after 15, 30, then 60 minutes; with a custom endpoint it follows `retry-after` (else 5/10/15 min).
+Claude Code reported the usage fetch as rate limited ("rate limited until", "last-known usage"). The widget keeps the last data and tries again after 15, 30, then 60 minutes; with a custom endpoint it follows `retry-after` (else 5/10/15 min).
 
 ### "Invalid API key" error
 

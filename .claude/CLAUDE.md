@@ -8,7 +8,7 @@ This is a KDE Plasma 6 widget that displays Claude Code usage statistics (sessio
 
 The widget is **pure QML** plus one shell script:
 
-1. **Usage and account**: `contents/scripts/usage_report.sh` asks Claude Code itself. It runs `claude auth status --json` (sign-in, e-mail, plan) and, when signed in, `claude -p "/usage" --output-format stream-json` with hooks, MCP servers, project settings and transcripts off, and prints a line protocol (`NOCLI`, `AUTH`, `BUSY`, `UNSAFE`, `HOOKS`, `REPORT`, `RESULT`, `STATUS`). Reports are shared per account for 60 s under a flock in `$XDG_RUNTIME_DIR/claude-usage-widget/`. `contents/ui/usageparse.js` (`.pragma library`) parses that output and the report into one normalised object; `main.qml` applies it (`handleUsageRun()`, `applyUsage()`).
+1. **Usage and account**: `contents/scripts/usage_report.sh` asks Claude Code itself. It runs `claude auth status --json` (sign-in, e-mail, plan) and, when signed in, `claude -p "/usage" --output-format stream-json` with hooks, MCP servers, project settings and transcripts off, and prints a line protocol (`NOCLI`, `CLI`, `AUTH`, `ERROR`, `BUSY`, `UNSAFE`, `HOOKS`, `REPORT`, `RESULT`, `STDERR`, `STATUS`). Reports are shared for 60 s under a flock in `$XDG_RUNTIME_DIR/claude-usage-widget/` (must be a mode-700 folder of the user, not a link), keyed by a hash of the config folder and the account; a timeout or signal never writes the cache. Every claude call (lookup, auth status, --version, /usage) runs from the runtime folder with the auto-updater, telemetry, error reporting and bug command off, under a timeout. `which` mode is the CLI lookup `cliChecker` uses, so both agree. `contents/ui/usageparse.js` (`.pragma library`) parses that output and the report into one normalised object; `main.qml` applies it (`handleUsageRun()`, `applyUsage()`).
 2. **Never read Claude Code's sign-in files.** No `.credentials.json`, no `.claude.json`, no OAuth token, no `/api/oauth/usage` with a token: Anthropic does not allow third-party tools to use or intermediate Claude.ai credentials. Use `claude auth status` and `claude -p "/usage"`. `XMLHttpRequest` is only used for the custom usage endpoint (base URL + API key).
 3. **Config folder**: the `credentialsPath` setting ("Claude config folder") is only handed to the `claude` processes as `CLAUDE_CONFIG_DIR` and used for the `projects/` token-stats scan. Build commands with the helpers in `main.qml` (`claudeDirExpr()`, `claudeDirEnvPrefix()`), which fall back to `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. A trailing `.credentials.json` in an old value is stripped. User-supplied paths must go through `shQuotePath()`.
 4. **Runner commands are constant**: `usagePollCmd`, `usageForceCmd`, `usageAuthCmd` in `main.qml` change only with the folder and proxy settings. `usageRunner` is a one-shot DataSource (interval 0) with an in-flight guard; `authWatcher` is polled only while signed out and changes state through `Qt.callLater` (#32).
@@ -63,7 +63,8 @@ The assistant line carries a top-level `usage_report` (experimental in Claude Co
 
 - Classify on `kind` (`session`, `weekly_all`, anything else is a model/surface row), never on the label. `scope.surface` is an object with `display_name` (a string is accepted too).
 - No `session` row: the 5-hour window has not started (0%, "Not started", no reset, no alert).
-- `rate_limits` null: the sign-in can't fetch usage (re-login, or not a subscription). `limits` null: no data this time, keep the cache.
+- `rate_limits` or `limits` null: no data this time, keep the cache (or "not a subscription" when `authMethod` isn't `claude.ai`). "Re-login required" only for a past `loginExpiresAt` or an authentication failure in a failed run. Rate limited only on Claude Code's own phrases ("rate limited until", "last-known usage"), never a bare "rate limit" (the /usage text has tips).
+- Rows with only a `kind` (e.g. `team_weekly`) get a readable label and `scope: ""`, and stay out of `knownModels`.
 - `monthly_limit` null with extra usage on: no cap ("Unlimited"). No `decimal_places`: 2, or 0 for zero-decimal currencies.
 - Signed out, `claude -p` still exits 0 but prints no `usage_report`: check `claude auth status` first (exit 1, `loggedIn: false`).
 
@@ -87,7 +88,7 @@ From `claude auth status --json` `planTier`:
 ## Common Issues
 
 - **StandardPaths not working**: Use `$HOME` environment variable instead
-- **"Hide when Claude is not running" flickers**: `processChecker` must ignore the widget's own `claude` runs (filtered by arguments, and ignored while `usageRunInFlight` and for 10 s after)
+- **"Hide when Claude is not running" flickers**: `processChecker` must ignore the widget's own `claude` runs (filtered by arguments, and ignored while `usageRunInFlight` and for 10 s after). It runs in every visibility mode: `claudeProcessRunning` drives the 30-minute idle rate (`usageIntervalMs`)
 - **Widget not updating**: run `sh contents/scripts/usage_report.sh force` by hand (prints the e-mail on the AUTH line)
 - **plasmashell memory keeps growing**: look for an executable command whose text changes between runs (see `AGENTS.md`)
 
