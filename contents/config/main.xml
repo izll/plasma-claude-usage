@@ -138,6 +138,14 @@
             <label>API key (required when custom base URL is set)</label>
             <default></default>
         </entry>
+        <entry name="showDailyTarget" type="Bool">
+            <label>Show today's usage against today's share of the weekly limit, shared evenly over the workdays</label>
+            <default>false</default>
+        </entry>
+        <entry name="dailyTargetDays" type="String">
+            <label>Workdays the daily target shares the weekly limit over (mon-fri, sun-thu or all)</label>
+            <default>mon-fri</default>
+        </entry>
         <entry name="useTimeAwareColors" type="Bool">
             <label>Use time-proportional color thresholds instead of fixed 50/80/100%</label>
             <default>true</default>

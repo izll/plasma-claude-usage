@@ -7,14 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Default terminal**: Sign in, Open Claude and the update button open the terminal set in System Settings > Default Applications when it is kitty, alacritty, ghostty, foot, wezterm or xterm: the widget reads `TerminalApplication` from `kdeglobals` and passes the command after `-e`. With any other terminal, or without that setting, the first installed of konsole, gnome-terminal, xfce4-terminal and xterm opens
+
+## [2.9.0] - 2026-12-13
+
+### Added
+
+- **Even-pace line in the 7-day trend**: a dashed line goes from 0% at the start of each weekly window to 100% at its reset, so you can see if you use the weekly limit faster (trend above the line) or slower (below) than an even pace. Shown when "Time-proportional warnings" is on ([#53](https://github.com/izll/plasma-claude-usage/pull/53), thanks @gdevenyi)
+- **Extra usage disabled reason**: when the server disables extra usage (for example `out_of_credits`), keeps the Extra Usage section visible and shows the reason instead of hiding it. Sections disabled by the user stay hidden ([#58](https://github.com/izll/plasma-claude-usage/pull/58), thanks @gdevenyi)
+- **Active limit marker**: reads `is_active` from the usage API `limits` array and marks the currently binding limit (session, weekly, or model) with `●` after its title in both popups ([#60](https://github.com/izll/plasma-claude-usage/pull/60), thanks @gdevenyi)
+- **Per-model reset countdown**: stores each model limit's own `resets_at` timestamp from the `limits` array and shows its reset countdown in both popups whenever it differs from the weekly reset time ([#61](https://github.com/izll/plasma-claude-usage/pull/61), thanks @gdevenyi)
+- **Server limit severity in usage colours**: reads each entry's `severity` from the usage API `limits` array and lets a non-normal server severity raise the warning colour across all panel styles and both popups (local thresholds still apply) ([#59](https://github.com/izll/plasma-claude-usage/pull/59), thanks @gdevenyi)
+
+### Fixed
+
+- **Extra usage currency**: formats extra usage amounts using `extra_usage.currency` and `decimal_places` from the API instead of always showing `$` (USD) ([#57](https://github.com/izll/plasma-claude-usage/pull/57), thanks @gdevenyi)
+
+## [2.8.0] - 2026-12-10
+
+### Added
+
+- **Segments panel style** (Panel tab → Style): each limit shows as a five-segment gauge with the number beside it (under it in a vertical panel), every segment standing for 20%. Lit segments take the usage colour, so the panel reads at a glance without rings or bars ([#46](https://github.com/izll/plasma-claude-usage/pull/46), thanks @EstebanBosse)
+- **Daily target** (General tab → Display): the weekly limit shared evenly over the workdays of the weekly window (Mon–Fri, Sun–Thu or every day), summed up to the end of today (on the second of five workdays, 40%). A "Today" meter shows today's usage against today's allowance, the target minus the weekly usage at midnight: it starts at 0% every morning and reaches 100% when the weekly usage reaches today's target (66% used at midnight on the last workday and 70% now is 12%). When the widget did not see the usage at midnight (just installed, or the PC was off, and the usage grew in between, maybe on claude.ai or mobile), the day counts from the widget's first sample of today, and the popup says from when. On a day off with today's target already reached and nothing used today, the meter shows "—" instead of a red 100%. Every panel style adds it as one more meter, labelled "1d", the card popup as a third ring next to Session and Weekly, and the classic popup as a bar with what's left today, the target and the workdays left ([#47](https://github.com/izll/plasma-claude-usage/pull/47), [#51](https://github.com/izll/plasma-claude-usage/pull/51), thanks @EstebanBosse)
+
 ### Changed
 
 - Classic popup: model limits (e.g. Fable) use the same full-width bar, bold name and coloured percentage as Session and Weekly, with the elapsed-time marker when time-proportional colours are on, instead of a small 60px bar ([#48](https://github.com/izll/plasma-claude-usage/pull/48), thanks @EstebanBosse)
 
 ### Fixed
 
-- The footer no longer stays on "Loading..." when an error is known but no data has loaded yet: an expired or rejected sign-in (401/403), a rate limit or a network error at startup without cache. Both footers (card and classic) now check every error state, not only the error message ([#44](https://github.com/izll/plasma-claude-usage/issues/44))
-- **Default terminal**: Sign in, Open Claude and the update button open the terminal set in System Settings > Default Applications when it is kitty, alacritty, ghostty, foot, wezterm or xterm: the widget reads `TerminalApplication` from `kdeglobals` and passes the command after `-e`. With any other terminal, or without that setting, the first installed of konsole, gnome-terminal, xfce4-terminal and xterm opens
+- An outage of Claude Code and the Claude API no longer says the same thing three times in the popup: components with the same status share one line in the status card ("⚠ Claude API, Claude Code: Major outage"), and the header shows only the coloured dot while the card below spells the status out. Hovering the dot still lists the affected components ([#50](https://github.com/izll/plasma-claude-usage/pull/50), thanks @EstebanBosse)
+- The footer no longer stays on "Loading..." when an error is known but no data has loaded yet: an expired or rejected sign-in (401/403), a rate limit or a network error at startup without cache. Both footers (card and classic) now check every error state, not only the error message ([#44](https://github.com/izll/plasma-claude-usage/issues/44), [#45](https://github.com/izll/plasma-claude-usage/pull/45), thanks @igorgbr)
 
 ## [2.7.1] - 2026-12-02
 
@@ -357,6 +382,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable refresh interval
 - Error handling for login issues
 
+[2.9.0]: https://github.com/izll/plasma-claude-usage/compare/v2.8.0...v2.9.0
+[2.8.0]: https://github.com/izll/plasma-claude-usage/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/izll/plasma-claude-usage/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/izll/plasma-claude-usage/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/izll/plasma-claude-usage/compare/v2.6.0...v2.6.1

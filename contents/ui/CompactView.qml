@@ -24,6 +24,22 @@ Item {
         return -1
     }
 
+    readonly property int panelMargin: Plasmoid.configuration.panelMargin !== undefined ? Plasmoid.configuration.panelMargin : 4
+
+    // Whether a model limit before index i is shown in the panel, so a meter
+    // gets its leading gap only when something comes before it
+    function modelShownBefore(i) {
+        for (var j = 0; j < i && j < root.modelLimits.length; j++) {
+            if (root.isModelShownInPanel(root.modelLimits[j].label))
+                return true
+        }
+        return false
+    }
+
+    // Session, Weekly or a model limit is shown before the Today meter
+    readonly property bool meterShownBeforeToday: Plasmoid.configuration.showSession !== false
+        || Plasmoid.configuration.showWeekly !== false || compact.modelShownBefore(root.modelLimits.length)
+
     function fitted(size) {
         return compact.availableHeight < 0 ? size : Math.min(size, compact.availableHeight)
     }
@@ -63,6 +79,16 @@ Item {
         ? Math.round(9 * root.metricsScale)
         : Math.min(Math.round(9 * root.metricsScale), Math.round(compact.availableHeight * 0.5))
     readonly property int dotSize: fitted(Math.round(10 * root.metricsScale))
+    // In a vertical panel the gauge sits above its number and must fit the
+    // panel's width: five segments and four gaps take about 8 segment widths.
+    // The budget comes from the panel thickness, never from the content.
+    readonly property int segmentWidth: compact.inVerticalPanel && compact.availableHeight > 0
+        ? Math.max(2, Math.min(Math.round(4 * root.metricsScale),
+                               Math.floor((compact.availableHeight - 2 * compact.panelMargin) / 8)))
+        : Math.max(3, Math.round(4 * root.metricsScale))
+    // The "1d" that marks the Today meter in the Text, Bar and Segments styles
+    readonly property int todayLabelSize: Math.max(7, Math.round(compact.textFontSize * 0.75))
+    readonly property int segmentHeight: fitted(Math.round(compact.textFontSize * 0.85))
     // Capped so the text fits the panel thickness (text line height is ~1.4x the pixel size).
     readonly property int textFontSize: compact.availableHeight < 0
         ? Math.round(Kirigami.Theme.defaultFont.pixelSize * root.metricsScale)
@@ -135,7 +161,7 @@ Item {
             Layout.preferredWidth: compact.dotSize
             Layout.preferredHeight: compact.dotSize
             radius: compact.dotSize / 2
-            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -144,7 +170,7 @@ Item {
             text: Math.round(root.shown(root.sessionUsagePercent)) + "%"
             font.pixelSize: compact.textFontSize
             font.bold: true
-            color: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct) : Kirigami.Theme.textColor
+            color: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct, root.sessionSeverity) : Kirigami.Theme.textColor
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -160,7 +186,7 @@ Item {
             Layout.preferredWidth: compact.dotSize
             Layout.preferredHeight: compact.dotSize
             radius: compact.dotSize / 2
-            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -169,7 +195,7 @@ Item {
             text: Math.round(root.shown(root.weeklyUsagePercent)) + "%"
             font.pixelSize: compact.textFontSize
             font.bold: true
-            color: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct) : Kirigami.Theme.textColor
+            color: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct, root.weeklySeverity) : Kirigami.Theme.textColor
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
         }
 
@@ -188,7 +214,7 @@ Item {
 
                 Rectangle {
                     width: compact.dotSize; height: compact.dotSize; radius: compact.dotSize / 2
-                    color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                    color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                     opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -197,9 +223,43 @@ Item {
                     text: Math.round(root.shown(modelData.percent)) + "%"
                     font.pixelSize: compact.textFontSize
                     font.bold: true
-                    color: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct) : Kirigami.Theme.textColor
+                    color: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct, modelData.severity) : Kirigami.Theme.textColor
                     opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 }
+            }
+        }
+
+        // In the vertical layout the label sits above the number, as Session's
+        // and Weekly's dots do, so the meter keeps to a vertical panel's width
+        Grid {
+            visible: root.showUsageStats && root.effectivePanelStyle === "text" && root.dailyTarget !== null && root.metricsVisible
+            columns: root.isVerticalLayout ? 1 : 3
+            columnSpacing: Kirigami.Units.smallSpacing
+            rowSpacing: Kirigami.Units.smallSpacing / 2
+            verticalItemAlignment: Grid.AlignVCenter
+
+            PlasmaComponents.Label {
+                visible: !root.isVerticalLayout && compact.meterShownBeforeToday
+                text: "|"
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.25 : root.isStale ? 0.35 : 0.5
+                font.pixelSize: compact.textFontSize
+            }
+
+            // A coloured "1d" in place of the dot, or it reads as a model limit
+            PlasmaComponents.Label {
+                text: "1d"
+                font.pixelSize: compact.todayLabelSize
+                font.bold: true
+                color: root.dailyTargetColor
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            }
+
+            PlasmaComponents.Label {
+                text: root.dailyTargetText
+                font.pixelSize: compact.textFontSize
+                font.bold: true
+                color: root.useTimeAware ? root.dailyTargetColor : Kirigami.Theme.textColor
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             }
         }
 
@@ -225,7 +285,7 @@ Item {
                     anchors.margins: 1
                     height: Math.max((parent.height - 2) * Math.min(root.shown(root.sessionUsagePercent) / 100, 1), 1)
                     radius: 2
-                    color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+                    color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
                 }
 
                 Rectangle {
@@ -271,7 +331,7 @@ Item {
                     anchors.margins: 1
                     height: Math.max((parent.height - 2) * Math.min(root.shown(root.weeklyUsagePercent) / 100, 1), 1)
                     radius: 2
-                    color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                    color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
                 }
 
                 Rectangle {
@@ -319,7 +379,7 @@ Item {
                         anchors.margins: 1
                         height: Math.max((parent.height - 2) * Math.min(root.shown(modelData.percent) / 100, 1), 1)
                         radius: 2
-                        color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                        color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                     }
 
                     Rectangle {
@@ -346,6 +406,116 @@ Item {
             }
         }
 
+        Item {
+            visible: root.showUsageStats && root.effectivePanelStyle === "bar" && root.dailyTarget !== null && root.metricsVisible
+            Layout.preferredWidth: compact.barWidth
+            Layout.preferredHeight: root.isVerticalLayout ? compact.barHeight : parent.height
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 3
+                color: Kirigami.Theme.backgroundColor
+                border.color: Kirigami.Theme.disabledTextColor
+                border.width: 1
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 1
+                    height: Math.max((parent.height - 2) * Math.min(root.dailyTargetShown / 100, 1), 1)
+                    radius: 2
+                    color: root.dailyTargetColor
+                }
+            }
+
+            PlasmaComponents.Label {
+                anchors.centerIn: parent
+                text: root.dailyTargetNumber
+                font.pixelSize: compact.barFontSize
+                font.bold: true
+                color: Kirigami.Theme.textColor
+                style: Text.Outline
+                styleColor: Kirigami.Theme.backgroundColor
+            }
+
+            // Bottom right, as on the ring: clear of a three-digit number
+            PlasmaComponents.Label {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 2
+                anchors.bottomMargin: -1
+                text: "1d"
+                font.pixelSize: compact.todayLabelSize
+                font.bold: true
+                style: Text.Outline
+                styleColor: Kirigami.Theme.backgroundColor
+                opacity: 0.85
+            }
+        }
+
+        // === SEGMENTS STYLE ===
+
+        SegmentMeter {
+            visible: root.showUsageStats && root.effectivePanelStyle === "segments" && (Plasmoid.configuration.showSession !== false) && root.metricsVisible
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.shown(root.sessionUsagePercent)
+            litColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
+            numberColor: root.useTimeAware ? root.getUsageColor(root.sessionUsagePercent, root.sessionTimePct, root.sessionSeverity) : Kirigami.Theme.textColor
+            stacked: compact.inVerticalPanel
+            segmentWidth: compact.segmentWidth
+            segmentHeight: compact.segmentHeight
+            fontSize: compact.textFontSize
+        }
+
+        SegmentMeter {
+            visible: root.showUsageStats && root.effectivePanelStyle === "segments" && (Plasmoid.configuration.showWeekly !== false) && root.metricsVisible
+            Layout.leftMargin: !root.isVerticalLayout && Plasmoid.configuration.showSession !== false ? Kirigami.Units.smallSpacing : 0
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.shown(root.weeklyUsagePercent)
+            litColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
+            numberColor: root.useTimeAware ? root.getUsageColor(root.weeklyUsagePercent, root.weeklyTimePct, root.weeklySeverity) : Kirigami.Theme.textColor
+            stacked: compact.inVerticalPanel
+            segmentWidth: compact.segmentWidth
+            segmentHeight: compact.segmentHeight
+            fontSize: compact.textFontSize
+        }
+
+        Repeater {
+            model: root.modelLimits
+            delegate: SegmentMeter {
+                visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.isModelShownInPanel(modelData.label) && root.metricsVisible
+                Layout.leftMargin: !root.isVerticalLayout && (Plasmoid.configuration.showSession !== false
+                    || Plasmoid.configuration.showWeekly !== false || compact.modelShownBefore(index))
+                    ? Kirigami.Units.smallSpacing : 0
+                opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+                percent: root.shown(modelData.percent)
+                litColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
+                numberColor: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct, modelData.severity) : Kirigami.Theme.textColor
+                stacked: compact.inVerticalPanel
+                segmentWidth: compact.segmentWidth
+                segmentHeight: compact.segmentHeight
+                fontSize: compact.textFontSize
+            }
+        }
+
+        SegmentMeter {
+            visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.dailyTarget !== null && root.metricsVisible
+            Layout.leftMargin: !root.isVerticalLayout && compact.meterShownBeforeToday ? Kirigami.Units.smallSpacing : 0
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.dailyTargetShown
+            numberText: root.dailyTargetNumber
+            label: "1d"
+            labelSize: compact.todayLabelSize
+            litColor: root.dailyTargetColor
+            numberColor: root.useTimeAware ? root.dailyTargetColor : Kirigami.Theme.textColor
+            stacked: compact.inVerticalPanel
+            segmentWidth: compact.segmentWidth
+            segmentHeight: compact.segmentHeight
+            fontSize: compact.textFontSize
+        }
+
         // === RING STYLE ===
 
         UsageRing {
@@ -354,7 +524,7 @@ Item {
             Layout.preferredHeight: compact.ringSize
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.sessionUsagePercent)
-            ringColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+            ringColor: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
             markerRel: root.useTimeAware && root.sessionTimePct >= 0 ? root.shownTime(root.sessionTimePct) / 100 : -1
             lineWidth: compact.ringLineWidth
             fontScale: compact.ringFontScale
@@ -373,7 +543,7 @@ Item {
             Layout.preferredHeight: compact.ringSize
             opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
             percent: root.shown(root.weeklyUsagePercent)
-            ringColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+            ringColor: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
             markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.shownTime(root.weeklyTimePct) / 100 : -1
             lineWidth: compact.ringLineWidth
             fontScale: compact.ringFontScale
@@ -394,7 +564,7 @@ Item {
                 Layout.preferredHeight: compact.ringSize
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 percent: root.shown(modelData.percent)
-                ringColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                ringColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                 markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.shownTime(root.weeklyTimePct) / 100 : -1
                 lineWidth: compact.ringLineWidth
                 fontScale: compact.ringFontScale
@@ -405,6 +575,20 @@ Item {
                 centerPercentOverlay: (Plasmoid.configuration.ringCenter || "percent") === "logo_percent"
                 logoScale: compact.ringLogoScale
             }
+        }
+
+        UsageRing {
+            visible: root.showUsageStats && root.effectivePanelStyle === "ring" && root.dailyTarget !== null && root.metricsVisible
+            Layout.preferredWidth: compact.ringSize
+            Layout.preferredHeight: compact.ringSize
+            opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
+            percent: root.dailyTargetShown
+            centerText: root.dailyTargetIdle ? root.dailyTargetNumber : ""
+            ringColor: root.dailyTargetColor
+            lineWidth: compact.ringLineWidth
+            fontScale: compact.ringFontScale
+            // Always labelled: without it the ring looks like a model limit's
+            cornerLabel: "1d"
         }
 
         // Error text (non-token errors only)

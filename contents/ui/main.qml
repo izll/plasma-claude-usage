@@ -161,14 +161,37 @@ PlasmoidItem {
     property string credsSub: ""
 
     property var tokenStats: []
+    property bool sessionActive: false  // is_active: the limit that binds right now
+    property bool weeklyActive: false
+    property string sessionSeverity: ""  // server-side level from the limits array, e.g. "normal"
+    property string weeklySeverity: ""
 
     // v2.1: time-aware coloring, extra usage, installations, notifications
     property double nowTick: Date.now()
     readonly property real sessionTimePct: elapsedPct(root.sessionResetTime, 18000000)
     readonly property real weeklyTimePct: elapsedPct(root.weeklyResetTime, 604800000)
+    readonly property bool showDailyTarget: Plasmoid.configuration.showDailyTarget === true
+    readonly property var dailyTarget: root.showDailyTarget
+        ? computeDailyTarget(root.weeklyResetTime, root.weeklyUsagePercent, root.usageSamples,
+                             Plasmoid.configuration.dailyTargetDays || "mon-fri", root.nowTick)
+        : null
+    // Today's usage against today's allowance: 0% at the start of the day,
+    // 100% when weekly usage reaches the target for the end of today
+    readonly property real dailyTargetPct: root.dailyTarget ? root.dailyTarget.pct : 0
+    // An idle day off (target reached, nothing used today) shows a dash
+    readonly property bool dailyTargetIdle: root.dailyTarget !== null && root.dailyTarget.idle
+    readonly property real dailyTargetShown: root.dailyTargetIdle ? 0 : root.shown(root.dailyTargetPct)
+    readonly property string dailyTargetNumber: root.dailyTargetIdle ? "\u2014" : Math.round(root.dailyTargetShown).toString()
+    readonly property string dailyTargetText: root.dailyTargetNumber + (root.dailyTargetIdle ? "" : "%")
+    readonly property color dailyTargetColor: root.dailyTargetIdle ? Kirigami.Theme.disabledTextColor
+        : root.getUsageColor(root.dailyTargetPct, 100)
     property bool extraEnabled: false
     property real extraUsedCents: 0
     property real extraLimitCents: 0
+    property string extraCurrency: "USD"
+    property int extraDecimals: 2
+    property string extraDisabledReason: ""  // e.g. "out_of_credits"; empty when enabled or turned off by the user
+    readonly property bool extraVisible: root.extraEnabled || (root.extraDisabledReason !== "" && root.extraLimitCents > 0)
     readonly property real extraPercent: root.extraLimitCents > 0 ? root.extraUsedCents / root.extraLimitCents * 100 : 0
     property var installations: []
     property var alertedThresholds: ({})
@@ -221,10 +244,17 @@ PlasmoidItem {
             root.modelLimits = legacyLimits
         }
         root.modelUsage = cache.models || []
+        root.sessionActive = cache.sessionActive || false
+        root.weeklyActive = cache.weeklyActive || false
+        root.sessionSeverity = cache.sessionSeverity || ""
+        root.weeklySeverity = cache.weeklySeverity || ""
         root.usageSamples = cache.samples || []
         root.extraEnabled = cache.extraEnabled || false
         root.extraUsedCents = cache.extraUsed || 0
         root.extraLimitCents = cache.extraLimit || 0
+        root.extraCurrency = cache.extraCurrency || "USD"
+        root.extraDecimals = typeof cache.extraDecimals === "number" ? cache.extraDecimals : 2
+        root.extraDisabledReason = cache.extraDisabledReason || ""
         root.planName = cache.plan || ""
         root.sessionReset = cache.sessionReset || ""
         root.weeklyReset = cache.weeklyReset || ""
@@ -299,10 +329,17 @@ PlasmoidItem {
             sessionResetTs: root.sessionResetTime ? root.sessionResetTime.getTime() : null,
             weeklyResetTs: root.weeklyResetTime ? root.weeklyResetTime.getTime() : null,
             models: root.modelUsage,
+            sessionActive: root.sessionActive,
+            weeklyActive: root.weeklyActive,
+            sessionSeverity: root.sessionSeverity,
+            weeklySeverity: root.weeklySeverity,
             samples: root.usageSamples,
             extraEnabled: root.extraEnabled,
             extraUsed: root.extraUsedCents,
-            extraLimit: root.extraLimitCents
+            extraLimit: root.extraLimitCents,
+            extraCurrency: root.extraCurrency,
+            extraDecimals: root.extraDecimals,
+            extraDisabledReason: root.extraDisabledReason
         }
         // Model names for the settings page
         var known = (root.modelLimits || []).map(function(m) { return m.label || "" })
@@ -449,6 +486,10 @@ PlasmoidItem {
             root.weeklyUsagePercent = 0
             root.modelUsage = []
             root.modelLimits = []
+            root.sessionActive = false
+            root.weeklyActive = false
+            root.sessionSeverity = ""
+            root.weeklySeverity = ""
             root.usageSamples = []
             root.tokenStats = []
             updatePlanName()
@@ -944,13 +985,28 @@ PlasmoidItem {
 
                 // Model breakdown from limits array (newer API)
                 var limits = []
+                root.sessionActive = false
+                root.weeklyActive = false
+                root.sessionSeverity = ""
+                root.weeklySeverity = ""
                 if (data.limits && data.limits.length > 0) {
                     for (var i = 0; i < data.limits.length; i++) {
                         var entry = data.limits[i]
-                        if (entry.kind === "session" || entry.kind === "weekly_all") continue
+                        if (entry.kind === "session") {
+                            root.sessionActive = !!entry.is_active
+                            root.sessionSeverity = entry.severity || ""
+                            continue
+                        }
+                        if (entry.kind === "weekly_all") {
+                            root.weeklyActive = !!entry.is_active
+                            root.weeklySeverity = entry.severity || ""
+                            continue
+                        }
                         var scope = entry.scope || {}
                         var label = (scope.model && scope.model.display_name) || scope.surface || entry.kind
-                        limits.push({ label: label, percent: entry.percent || 0 })
+                        limits.push({ label: label, percent: entry.percent || 0, isActive: !!entry.is_active,
+                                      resetsAt: entry.resets_at ? new Date(entry.resets_at).getTime() : 0,
+                                      severity: entry.severity || "" })
                     }
                 } else {
                     if (data.seven_day_sonnet) limits.push({ label: "Sonnet", percent: data.seven_day_sonnet.utilization || 0 })
@@ -986,6 +1042,11 @@ PlasmoidItem {
                 root.extraEnabled = !!extra.is_enabled && (extra.monthly_limit || 0) > 0
                 root.extraUsedCents = extra.used_credits || 0
                 root.extraLimitCents = extra.monthly_limit || 0
+                root.extraCurrency = extra.currency || "USD"
+                // The API sends null for every extra_usage field when extra usage is off;
+                // null into an int property throws and the whole response is lost.
+                root.extraDecimals = typeof extra.decimal_places === "number" ? extra.decimal_places : 2
+                root.extraDisabledReason = (!extra.is_enabled && !extra.user_disabled && extra.disabled_reason) || ""
 
                 if (fiveHour.resets_at) {
                     root.sessionResetTime = new Date(fiveHour.resets_at)
@@ -1152,7 +1213,7 @@ PlasmoidItem {
         })
 
         function classicCardVisible(id) {
-            if (id === "extra") return root.extraEnabled
+            if (id === "extra") return root.extraVisible
             if (id === "tokens") return root.tokenStats.length > 0
             if (id === "trend") return root.usageSamples.length >= 2
             if (id === "installations") return root.installations.length > 0
@@ -1229,13 +1290,13 @@ PlasmoidItem {
                     RowLayout {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
-                            text: i18n.tr("Session (5hr)")
+                            text: i18n.tr("Session (5hr)") + (root.sessionActive ? " ●" : "")
                             font.bold: true
                         }
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
                             text: Math.round(root.shown(root.sessionUsagePercent)) + "%"
-                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
                             font.bold: true
                         }
                     }
@@ -1251,7 +1312,7 @@ PlasmoidItem {
                             width: parent.width * Math.min(root.shown(root.sessionUsagePercent) / 100, 1)
                             height: parent.height
                             radius: root.classicBarHeight / 2
-                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
                         }
                         Rectangle {
                             visible: root.useTimeAware && root.sessionTimePct >= 0
@@ -1279,13 +1340,13 @@ PlasmoidItem {
                     RowLayout {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
-                            text: i18n.tr("Weekly (7day)")
+                            text: i18n.tr("Weekly (7day)") + (root.weeklyActive ? " ●" : "")
                             font.bold: true
                         }
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
                             text: Math.round(root.shown(root.weeklyUsagePercent)) + "%"
-                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
                             font.bold: true
                         }
                     }
@@ -1301,7 +1362,7 @@ PlasmoidItem {
                             width: parent.width * Math.min(root.shown(root.weeklyUsagePercent) / 100, 1)
                             height: parent.height
                             radius: root.classicBarHeight / 2
-                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
                         }
                         Rectangle {
                             visible: root.useTimeAware && root.weeklyTimePct >= 0
@@ -1319,6 +1380,77 @@ PlasmoidItem {
                         text: i18n.tr("Resets:") + " " + root.weeklyReset + (root.weeklyResetTime ? " (" + formatTimeRemaining(root.weeklyResetTime) + ")" : "")
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         color: Kirigami.Theme.disabledTextColor
+                    }
+                }
+
+                ColumnLayout {
+                    visible: root.dailyTarget !== null
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        PlasmaComponents.Label {
+                            text: i18n.tr("Today")
+                            font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        PlasmaComponents.Label {
+                            text: root.dailyTargetText
+                            color: root.dailyTargetColor
+                            font.bold: true
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: root.classicBarHeight
+                        radius: root.classicBarHeight / 2
+                        color: Kirigami.Theme.backgroundColor
+                        border.color: Kirigami.Theme.disabledTextColor
+                        border.width: 1
+                        Rectangle {
+                            width: parent.width * Math.min(root.dailyTargetShown / 100, 1)
+                            height: parent.height
+                            radius: root.classicBarHeight / 2
+                            color: root.dailyTargetColor
+                        }
+                    }
+
+                    PlasmaComponents.Label {
+                        text: root.dailyTarget ? i18n.tr("Left today (weekly limit):") + " " + Math.round(root.dailyTarget.leftToday) + "%" : ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: Kirigami.Theme.disabledTextColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+
+                    PlasmaComponents.Label {
+                        text: !root.dailyTarget ? ""
+                            : i18n.tr("Weekly target by end of today:") + " " + Math.round(root.dailyTarget.target) + "% ("
+                                + i18n.tr(root.showRemaining ? "left" : "used") + " "
+                                + Math.round(root.shown(root.dailyTarget.weeklyUsed)) + "%)"
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: Kirigami.Theme.disabledTextColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+
+                    PlasmaComponents.Label {
+                        visible: root.dailyTarget !== null && root.dailyTarget.since !== null
+                        text: visible ? i18n.tr("Counted from:") + " " + Qt.formatTime(new Date(root.dailyTarget.since), "hh:mm") : ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: Kirigami.Theme.disabledTextColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+
+                    PlasmaComponents.Label {
+                        text: root.dailyTarget ? i18n.tr("Workdays left:") + " " + root.dailyTarget.workdaysLeft : ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: Kirigami.Theme.disabledTextColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                     }
                 }
             }
@@ -1346,13 +1478,13 @@ PlasmoidItem {
                         RowLayout {
                             Layout.fillWidth: true
                             PlasmaComponents.Label {
-                                text: modelData.label
+                                text: modelData.label + (modelData.isActive ? " ●" : "")
                                 font.bold: true
                             }
                             Item { Layout.fillWidth: true }
                             PlasmaComponents.Label {
                                 text: Math.round(root.shown(modelData.percent)) + "%"
-                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                                 font.bold: true
                             }
                         }
@@ -1368,7 +1500,7 @@ PlasmoidItem {
                                 width: parent.width * Math.min(root.shown(modelData.percent) / 100, 1)
                                 height: parent.height
                                 radius: root.classicBarHeight / 2
-                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                             }
                             Rectangle {
                                 visible: root.useTimeAware && root.weeklyTimePct >= 0
@@ -1379,6 +1511,14 @@ PlasmoidItem {
                                 color: Kirigami.Theme.textColor
                                 opacity: 0.6
                             }
+                        }
+
+                        PlasmaComponents.Label {
+                            property string resetNote: root.limitResetNote(modelData)
+                            visible: resetNote !== ""
+                            text: i18n.tr("Resets:") + " " + resetNote
+                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            color: Kirigami.Theme.disabledTextColor
                         }
                     }
                 }
@@ -1407,7 +1547,7 @@ PlasmoidItem {
                 RowLayout {
                     Layout.fillWidth: true
                     PlasmaComponents.Label {
-                        text: root.formatDollars(root.extraUsedCents) + " / " + root.formatDollars(root.extraLimitCents) + " " + i18n.tr("spent")
+                        text: root.formatMoney(root.extraUsedCents) + " / " + root.formatMoney(root.extraLimitCents) + " " + i18n.tr("spent")
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                     }
                     Item { Layout.fillWidth: true }
@@ -1432,6 +1572,13 @@ PlasmoidItem {
                         radius: parent.radius
                         color: root.getUsageColor(root.extraPercent)
                     }
+                }
+
+                PlasmaComponents.Label {
+                    visible: !root.extraEnabled && root.extraDisabledReason !== ""
+                    text: i18n.tr("Disabled:") + " " + root.extraDisabledReason.replace(/_/g, " ")
+                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                    color: Kirigami.Theme.negativeTextColor
                 }
             }
         }
@@ -1483,6 +1630,8 @@ PlasmoidItem {
                     Layout.preferredHeight: 60
                     samples: root.usageSamples
                     lineColor: "#D97757"
+                    resetTime: root.useTimeAware ? root.weeklyResetTime : null
+                    paceColor: Qt.alpha(Kirigami.Theme.textColor, 0.5)
                 }
             }
         }
@@ -1747,7 +1896,7 @@ PlasmoidItem {
                     // Dynamic classic sections via cardOrder
                     Repeater {
                         model: {
-                            void(root.extraEnabled, root.tokenStats, root.usageSamples, root.installations, root.parsedQuickLinks)
+                            void(root.extraVisible, root.tokenStats, root.usageSamples, root.installations, root.parsedQuickLinks)
                             return fullRepItem.classicCardOrder.filter(function(c) {
                                 return c.enabled && fullRepItem.classicCardComponents[c.id] !== undefined && fullRepItem.classicCardVisible(c.id)
                             })
@@ -1893,6 +2042,107 @@ PlasmoidItem {
         onTriggered: loadCredentials()
     }
 
+    // Today's target: the weekly limit shared evenly over the workdays of the
+    // weekly window (Mon-Fri, Sun-Thu or every day), summed up to the end of
+    // today. A date belongs to the window that contains its noon, so a window
+    // that resets at 02:00 on a Tuesday counts that Tuesday in the next window.
+    // Before the window's first workday, the target is that first workday's
+    // share.
+    //
+    // Today's allowance is the target minus the weekly usage at the start of
+    // the day, so the meter starts at 0% every morning and reaches 100% when
+    // the weekly usage reaches the target. On the last workday of 66% used at
+    // midnight and 70% now, that is 4 of 34: 12%, not 70%. Past the target,
+    // the overshoot counts in workday shares: 150% = half a share over.
+    //
+    // The usage at the start of the day is the last trend sample before
+    // midnight if it is less than an hour old, or if the usage has not grown
+    // since it (weekly usage only grows, so it was the same at midnight).
+    // Otherwise usage between that sample and the first one of today (the PC
+    // was off, maybe with work done elsewhere) may belong to either day, so
+    // the day counts from the first sample of today and `since` says from
+    // when. Before the first sample of today it counts from the latest usage.
+    //
+    // On a day off with today's target already reached and nothing used today
+    // there is nothing to show, so `idle` is set and the meters show a dash.
+    //
+    // Once the reset time has passed and no fetch has brought the new one in
+    // yet, the next window has started with nothing used in it.
+    function computeDailyTarget(resetTime, weeklyUsed, samples, days, now) {
+        if (!resetTime) return null
+        var week = 604800000
+        var end = resetTime.getTime()
+        if (now >= end) {
+            end += Math.floor((now - end) / week + 1) * week
+            weeklyUsed = 0
+        }
+        var start = end - week
+        if (now < start) return null
+
+        function counts(d) {
+            var noon = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime()
+            var day = d.getDay()
+            var workday = days === "all" ? true
+                : days === "sun-thu" ? day <= 4
+                : day >= 1 && day <= 5
+            return workday && noon >= start && noon < end
+        }
+        var first = new Date(start)
+        var today = new Date(now)
+        var todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
+        var total = 0
+        var done = 0
+        for (var i = -1; i < 9; i++) {
+            var d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)
+            if (!counts(d)) continue
+            total++
+            if (d.getTime() <= todayMidnight) done++
+        }
+        if (total === 0) return null
+        var share = 100 / total
+        var target = Math.max(done, 1) * share
+
+        var dayStart = Math.max(todayMidnight, start)
+        var startUsed = 0
+        var since = null
+        if (dayStart > start) {
+            var beforeMidnight = null
+            var firstToday = null
+            var list = samples || []
+            for (var j = list.length - 1; j >= 0; j--) {
+                var sample = list[j]
+                if (sample.t < start || sample.t > now) continue
+                if (sample.t <= dayStart) {
+                    beforeMidnight = sample
+                    break
+                }
+                firstToday = sample
+            }
+            var firstUsed = firstToday ? firstToday.weekly : weeklyUsed
+            if (beforeMidnight && (dayStart - beforeMidnight.t <= 3600000 || beforeMidnight.weekly >= firstUsed)) {
+                startUsed = beforeMidnight.weekly
+            } else {
+                startUsed = firstUsed
+                if (firstToday) since = firstToday.t
+            }
+        }
+        startUsed = Math.min(startUsed, weeklyUsed)
+
+        var idle = !counts(today) && startUsed >= target && weeklyUsed <= startUsed
+        var pct = idle ? 0
+            : weeklyUsed >= target ? 100 + (weeklyUsed - target) / share * 100
+            : (weeklyUsed - startUsed) / (target - startUsed) * 100
+        return {
+            target: target,
+            pct: pct,
+            idle: idle,
+            weeklyUsed: weeklyUsed,
+            leftToday: Math.max(0, target - weeklyUsed),
+            since: since,
+            workdaysLeft: total - done + (counts(today) ? 1 : 0)
+        }
+    }
+
     function elapsedPct(resetTime, periodMs) {
         if (!resetTime) return -1
         var remaining = resetTime.getTime() - root.nowTick
@@ -1900,19 +2150,29 @@ PlasmoidItem {
         return Math.max(0, Math.min(100, (periodMs - remaining) / periodMs * 100))
     }
 
-    function getUsageColor(percent, timePct) {
+    // Level 0 = ok, 1 = warn, 2 = bad. The server severity can only raise it.
+    function getUsageColor(percent, timePct, severity) {
+        var level
         if (timePct === undefined || timePct === null || timePct < 0) {
-            if (percent < 50) return Kirigami.Theme.positiveTextColor
-            if (percent < 80) return Kirigami.Theme.neutralTextColor
-            return Kirigami.Theme.negativeTextColor
+            level = percent < 50 ? 0 : (percent < 80 ? 1 : 2)
+        } else {
+            level = (percent >= 100 || percent > timePct) ? 2 : (percent > timePct * 0.75 ? 1 : 0)
         }
-        if (percent >= 100 || percent > timePct) return Kirigami.Theme.negativeTextColor
-        if (percent > timePct * 0.75) return Kirigami.Theme.neutralTextColor
-        return Kirigami.Theme.positiveTextColor
+        level = Math.max(level, severityLevel(severity))
+        return [Kirigami.Theme.positiveTextColor, Kirigami.Theme.neutralTextColor, Kirigami.Theme.negativeTextColor][level]
     }
 
-    function formatDollars(cents) {
-        return "$" + (cents / 100).toFixed(2)
+    // Only "normal" has been observed so far; "warning" maps to warn, and any
+    // other non-normal value is treated as critical.
+    function severityLevel(severity) {
+        if (!severity || severity === "normal") return 0
+        return severity === "warning" ? 1 : 2
+    }
+
+    // Amounts come in minor units (cents) of the account's own currency
+    function formatMoney(minor) {
+        var value = (minor / Math.pow(10, root.extraDecimals)).toFixed(root.extraDecimals)
+        return root.extraCurrency === "USD" ? "$" + value : value + " " + root.extraCurrency
     }
 
     function checkFieldAlert(field, label, percent, timePct, thresholds) {
@@ -2069,6 +2329,8 @@ PlasmoidItem {
     function applyServiceStatus(summary) {
         var components = summary && Array.isArray(summary.components) ? summary.components : null
         if (!components) return
+        // Components with the same status share one entry, so an outage of
+        // both reads "Claude API, Claude Code: Major outage" once.
         var issues = []
         var affected = []
         for (var i = 0; i < components.length; i++) {
@@ -2077,7 +2339,12 @@ PlasmoidItem {
                     && c.status !== "operational" && c.status !== "under_maintenance") {
                 affected.push(c.name)
                 // "Claude API (api.anthropic.com)" is shown as "Claude API".
-                issues.push({ name: String(c.name).replace(/\s*\(.*\)$/, ""), status: String(c.status) })
+                var name = String(c.name).replace(/\s*\(.*\)$/, "")
+                var same = issues.filter(function(issue) { return issue.status === String(c.status) })
+                if (same.length > 0)
+                    same[0].name += ", " + name
+                else
+                    issues.push({ name: name, status: String(c.status) })
             }
         }
         // The title of the first incident that names an affected component.
@@ -2215,6 +2482,14 @@ PlasmoidItem {
         updateChecker.connectSource("curl -sS" + curlProxyArg() + " --max-time 10 https://registry.npmjs.org/@anthropic-ai/claude-code/latest 2>/dev/null")
     }
 
+    // Reset countdown for a model limit, only when it differs from the weekly reset
+    function limitResetNote(entry) {
+        if (!entry || !entry.resetsAt) return ""
+        if (root.weeklyResetTime && Math.abs(entry.resetsAt - root.weeklyResetTime.getTime()) < 60000) return ""
+        void(root.nowTick)
+        return formatTimeRemaining(new Date(entry.resetsAt))
+    }
+
     function formatTimeRemaining(resetTime) {
         if (!resetTime) return ""
         var now = new Date()
@@ -2311,6 +2586,11 @@ PlasmoidItem {
             if (root.isModelShownInPanel(root.modelLimits[i].label))
                 parts.push(root.modelLimits[i].label + ": " + Math.round(root.shown(root.modelLimits[i].percent)) + "%" + root.percentSuffix)
         }
+        if (root.dailyTarget)
+            parts.push(i18n.tr("Today") + ": " + root.dailyTargetText + (root.dailyTargetIdle ? "" : root.percentSuffix)
+                + (root.dailyTarget.since !== null
+                    ? " (" + i18n.tr("Counted from:") + " " + Qt.formatTime(new Date(root.dailyTarget.since), "hh:mm") + ")"
+                    : ""))
         if (root.serviceProblem) {
             for (var j = 0; j < root.serviceIssues.length; j++)
                 parts.push("⚠ " + root.serviceIssues[j].name + ": " + root.serviceStatusText(root.serviceIssues[j].status))
