@@ -45,7 +45,10 @@ find_claude() {
     for c in "$HOME/.local/bin/claude" "$HOME/.claude/local/claude"; do
         if [ -x "$c" ]; then printf '%s\n' "$c"; return; fi
     done
-    bash -lc 'command -v claude' 2>/dev/null </dev/null | head -n 1
+    # A login profile may print other things too: keep the first executable
+    bash -lc 'command -v claude' 2>/dev/null </dev/null | while IFS= read -r c; do
+        if [ -x "$c" ]; then printf '%s\n' "$c"; break; fi
+    done
 }
 
 CLAUDE=$(find_claude)
