@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Even-pace line in the 7-day trend**: a dashed line goes from 0% at the start of each weekly window to 100% at its reset, so you can see if you use the weekly limit faster (trend above the line) or slower (below) than an even pace. Shown when "Time-proportional warnings" is on.
+- **Extra usage disabled reason**: when the server disables extra usage (for example `out_of_credits`), keeps the Extra Usage section visible and shows the reason instead of hiding it. Sections disabled by the user stay hidden.
 
 ### Fixed
 
