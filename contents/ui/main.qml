@@ -91,7 +91,7 @@ PlasmoidItem {
     readonly property int minFetchIntervalMs: 55000
     readonly property int staleThresholdMs: root.hasRateLimitError && root.rateLimitRetryMs > 0
         ? root.rateLimitRetryMs + 60000
-        : root.refreshIntervalMinutes * 60000 * 3
+        : root.usageIntervalMs * 3
 
     // signedOut is part of authWatcher's connectedSources, and both functions
     // are called from data handlers, so the flag changes after the delivery
@@ -141,14 +141,16 @@ PlasmoidItem {
         id: cliChecker
         engine: "executable"
         interval: 300000
+        // The runner's own lookup (PATH, ~/.local/bin, ~/.claude/local, a
+        // login shell), so this check and the usage run never disagree
         connectedSources: !root.cliChecked || root.claudeCliMissing
-            ? ["bash -lc 'command -v claude' 2>/dev/null"] : []
+            ? [root.usageWhichCmd] : []
 
         // Both flags feed connectedSources, so they change after the
         // delivery (see authWatcher).
         onNewData: function(sourceName, data) {
-            var missing = (data["stdout"] || "").trim() === ""
-            if (missing && !root.claudeCliMissing) console.log("Claude Usage: Claude Code CLI not found on PATH")
+            var missing = (data["stdout"] || "").trim().indexOf("CLI ") !== 0
+            if (missing && !root.claudeCliMissing) console.log("Claude Usage: Claude Code CLI not found")
             Qt.callLater(function() {
                 root.cliChecked = true
                 root.claudeCliMissing = missing
@@ -354,7 +356,9 @@ PlasmoidItem {
             extraUnlimited: root.extraUnlimited
         }
         // Model names for the settings page
-        var known = (root.modelLimits || []).map(function(m) { return m.label || "" })
+        // Rows that are only a kind (e.g. "Team weekly") are no model
+        var known = (root.modelLimits || []).filter(function(m) { return m.scope !== "" })
+            .map(function(m) { return m.label || "" })
             .filter(function(n) { return n !== "" }).join(",")
         if (known !== "" && known !== Plasmoid.configuration.knownModels)
             Plasmoid.configuration.knownModels = known
@@ -417,37 +421,45 @@ PlasmoidItem {
         }
     }
 
-    // Process checker (visibility feature)
-    // Polled while the visibility setting needs it, as one persistent source.
+    // Process checker: is a Claude Code process (not the widget's own) running?
+    // Drives the visibility setting and the idle rate (usageIntervalMs), so it
+    // runs in every visibility mode, as one persistent source.
     // The widget's own `claude -p /usage` and `claude auth status` runs are
     // filtered out by their arguments, and the result is ignored while a run
     // is in flight and for 10 s after it, so they never count as "Claude is
     // running" (the hide modes would flicker and every run start another).
     readonly property int ownRunGraceMs: 10000
+    // Any Claude Code process, whatever the visibility setting. Assumed
+    // running until the first check.
+    property bool claudeProcessRunning: true
 
     Plasma5Support.DataSource {
         id: processChecker
         engine: "executable"
         interval: Math.max(Plasmoid.configuration.processCheckInterval || 30, 5) * 1000
-        connectedSources: (Plasmoid.configuration.processVisibility || "always") !== "always"
-            ? ["pgrep -ax claude 2>/dev/null | grep -v -e ' -p /usage --output-format stream-json' -e ' auth status --json'"] : []
+        connectedSources: ["pgrep -ax claude 2>/dev/null | grep -v -e ' -p /usage --output-format stream-json' -e ' auth status --json'"]
 
         onNewData: function(sourceName, data) {
             var stdout = data["stdout"] || ""
 
             if (root.usageRunInFlight || Date.now() - root.usageRunEndedAt < root.ownRunGraceMs) return
 
-            var wasRunning = root.claudeRunning
-            root.claudeRunning = stdout.trim().length > 0
+            var running = stdout.trim().length > 0
+            var wasRunning = root.claudeProcessRunning
+            root.claudeProcessRunning = running
 
             var vis = Plasmoid.configuration.processVisibility || "always"
-            if (vis === "fully_hidden") {
-                Plasmoid.status = root.claudeRunning
-                    ? PlasmaCore.Types.ActiveStatus
-                    : PlasmaCore.Types.HiddenStatus
+            if (vis !== "always") {
+                root.claudeRunning = running
+                if (vis === "fully_hidden") {
+                    Plasmoid.status = running
+                        ? PlasmaCore.Types.ActiveStatus
+                        : PlasmaCore.Types.HiddenStatus
+                }
             }
 
-            if (root.claudeRunning && !wasRunning) {
+            // Back from the idle rate: fetch now
+            if (running && !wasRunning) {
                 loadUsage(false)
             }
         }
@@ -564,7 +576,7 @@ PlasmoidItem {
     }
 
     // The usage runner's commands. Each is a constant string per setting
-    // (folder, proxy): at most poll, force and auth per configuration, as
+    // (folder, proxy): poll, force, auth and which per configuration, as
     // every distinct executable command stays in plasmashell's memory.
     readonly property string usageScriptPath: Qt.resolvedUrl("../scripts/usage_report.sh").toString().replace("file://", "")
     readonly property string usageCmdPrefix: claudeDirEnvPrefix()
@@ -573,6 +585,7 @@ PlasmoidItem {
     readonly property string usagePollCmd: root.usageCmdPrefix + " poll"
     readonly property string usageForceCmd: root.usageCmdPrefix + " force"
     readonly property string usageAuthCmd: root.usageCmdPrefix + " auth"
+    readonly property string usageWhichCmd: root.usageCmdPrefix + " which"
 
     // Every instance pointed at its own account keeps its own cache, so usage,
     // plan and trend history never leak between accounts. The default instance
@@ -604,7 +617,10 @@ PlasmoidItem {
 
     Timer {
         id: usageRunWatchdog
-        interval: 180000
+        // Longer than the script can take (its own timeouts add up to about
+        // 170 s), so a run is never given up on while it still works; the
+        // flock makes a run started after this wait for the old one.
+        interval: 240000
         repeat: false
         onTriggered: {
             console.log("Claude Usage: usage run did not report back, allowing a new one")
@@ -984,6 +1000,10 @@ PlasmoidItem {
         if (u.weeklyResetsAt > 0) {
             root.weeklyResetTime = new Date(u.weeklyResetsAt)
             root.weeklyReset = Qt.formatDateTime(root.weeklyResetTime, "MMM d, hh:mm")
+        } else if (!u.weeklyKnown) {
+            // No weekly row (e.g. limits: []): no stale reset from before
+            root.weeklyResetTime = null
+            root.weeklyReset = ""
         }
 
         root.lastUpdate = Qt.formatTime(new Date(), "hh:mm:ss")
@@ -1968,10 +1988,17 @@ PlasmoidItem {
     // every 3 minutes at most; the custom endpoint keeps the 1 minute floor.
     readonly property int refreshIntervalMinutes: Math.max(Plasmoid.configuration.refreshInterval || 5,
         (Plasmoid.configuration.baseUrl || "").trim() !== "" ? 1 : 3)
+    // Idle rate: with no Claude Code process running (in any visibility
+    // mode) only other devices can change the usage, so Claude Code is run
+    // every 30 minutes at most. A process starting fetches at once, and
+    // Refresh always runs.
+    readonly property int idleIntervalMinutes: 30
+    readonly property int usageIntervalMs: ((Plasmoid.configuration.baseUrl || "").trim() !== "" || root.claudeProcessRunning
+        ? root.refreshIntervalMinutes : Math.max(root.refreshIntervalMinutes, root.idleIntervalMinutes)) * 60000
 
     Timer {
         id: refreshTimer
-        interval: root.refreshIntervalMinutes * 60000
+        interval: root.usageIntervalMs
         running: !root.hasRateLimitError && !root.usageUnsafe
         repeat: true
         onTriggered: loadUsage(false)
