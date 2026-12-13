@@ -832,12 +832,12 @@ PlasmoidItem {
         }
     }
 
-    // konsole, gnome-terminal and xfce4-terminal keep their own branches:
-    // konsole for --hold, the other two read -e as one string.
+    // These terminals run everything after -e as the command; any other
+    // TerminalApplication goes to the chain below.
     function launchInTerminal(cmd) {
         claudeLauncher.connectSource(claudeDirEnvPrefix() + "bash -c 'cd $HOME && "
             + "t=$(kreadconfig6 --file kdeglobals --group General --key TerminalApplication 2>/dev/null); "
-            + "case \"${t%% *}\" in konsole|gnome-terminal|xfce4-terminal) t= ;; esac; "
+            + "case \"${t%% *}\" in kitty|alacritty|ghostty|foot|wezterm|xterm) ;; *) t= ;; esac; "
             + "if [ -n \"$t\" ] && command -v \"${t%% *}\" >/dev/null; then $t -e env -u CLAUDECODE bash -lc \"" + cmd + "; exec ${SHELL:-bash}\"; "
             + "elif command -v konsole >/dev/null; then konsole --hold -e env -u CLAUDECODE bash -lc \"" + cmd + "\"; elif command -v gnome-terminal >/dev/null; then gnome-terminal -- env -u CLAUDECODE bash -lc \"" + cmd + "; exec bash\"; elif command -v xfce4-terminal >/dev/null; then xfce4-terminal --hold -e \"env -u CLAUDECODE bash -lc \\\"" + cmd + "\\\"\"; elif command -v xterm >/dev/null; then xterm -hold -e env -u CLAUDECODE bash -lc \"" + cmd + "\"; fi &'")
     }
