@@ -9,14 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Even-pace line in the 7-day trend**: a dashed line goes from 0% at the start of each weekly window to 100% at its reset, so you can see if you use the weekly limit faster (trend above the line) or slower (below) than an even pace. Shown when "Time-proportional warnings" is on.
-- **Extra usage disabled reason**: when the server disables extra usage (for example `out_of_credits`), keeps the Extra Usage section visible and shows the reason instead of hiding it. Sections disabled by the user stay hidden.
-- **Active limit marker**: reads `is_active` from the usage API `limits` array and marks the currently binding limit (session, weekly, or model) with `●` after its title in both popups.
-- **Per-model reset countdown**: stores each model limit's own `resets_at` timestamp from the `limits` array and shows its reset countdown in both popups whenever it differs from the weekly reset time.
+- **Even-pace line in the 7-day trend**: a dashed line goes from 0% at the start of each weekly window to 100% at its reset, so you can see if you use the weekly limit faster (trend above the line) or slower (below) than an even pace. Shown when "Time-proportional warnings" is on ([#53](https://github.com/izll/plasma-claude-usage/pull/53), thanks @gdevenyi)
+- **Extra usage disabled reason**: when the server disables extra usage (for example `out_of_credits`), keeps the Extra Usage section visible and shows the reason instead of hiding it. Sections disabled by the user stay hidden ([#58](https://github.com/izll/plasma-claude-usage/pull/58), thanks @gdevenyi)
+- **Active limit marker**: reads `is_active` from the usage API `limits` array and marks the currently binding limit (session, weekly, or model) with `●` after its title in both popups ([#60](https://github.com/izll/plasma-claude-usage/pull/60), thanks @gdevenyi)
+- **Per-model reset countdown**: stores each model limit's own `resets_at` timestamp from the `limits` array and shows its reset countdown in both popups whenever it differs from the weekly reset time ([#61](https://github.com/izll/plasma-claude-usage/pull/61), thanks @gdevenyi)
 
 ### Fixed
 
-- **Extra usage currency**: formats extra usage amounts using `extra_usage.currency` and `decimal_places` from the API instead of always showing `$` (USD).
+- **Extra usage currency**: formats extra usage amounts using `extra_usage.currency` and `decimal_places` from the API instead of always showing `$` (USD) ([#57](https://github.com/izll/plasma-claude-usage/pull/57), thanks @gdevenyi)
 
 ## [2.8.0] - 2026-12-10
 

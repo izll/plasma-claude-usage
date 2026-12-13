@@ -11,9 +11,9 @@ A KDE Plasma 6 widget that displays your Claude Code usage statistics in the tas
 - **Panel Customization**: Metrics size (100–300%), ring center (percent, Claude logo, or logo + percent) with adjustable logo size, 5h/7d window labels, panel margin and icon size
 - **Show Remaining**: Optionally show how much of each limit is left instead of how much is used
 - **Daily Target**: Optional "Today" meter for spreading the weekly limit over your workdays (Mon–Fri, Sun–Thu or every day): it starts at 0% each day and reaches 100% when weekly usage reaches an even share of the weekly limit up to the end of today (e.g. 40% on the second of five workdays)
-- **Time-Proportional Coloring**: Colors based on elapsed time vs usage ratio (configurable, can switch to fixed 50/80/100% thresholds)
+- **Time-Proportional Coloring**: Colors based on elapsed time vs usage ratio (configurable, can switch to fixed 50/80/100% thresholds), plus a dashed even-pace line in the 7-day trend
 - **Card Popup**: Modern card-based popup with configurable card order and visibility (via settings)
-  - Account info, session & weekly usage rings, per-model breakdown, extra usage, token stats, trend chart, installations, quick links
+  - Account info, session & weekly usage rings, per-model breakdown (with the limit that applies now marked ● and a model's own reset time when it differs), extra usage (in your account's currency, with the reason when the server has disabled it), token stats, trend chart, installations, quick links
 - **Classic Popup**: Traditional layout with progress bars (switchable in settings)
 - **Desktop Notifications**: Alerts when usage crosses thresholds (50/80/95% session, 95% weekly, quota reset)
 - **Update Checker**: Orange dot on panel icon when a new Claude Code version is available
