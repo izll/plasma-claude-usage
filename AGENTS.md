@@ -4,9 +4,12 @@ Instructions for AI coding agents working on this repository.
 
 ## Project
 
-KDE Plasma 6 widget (pure QML, no compiled code) that shows Claude Code
-session and weekly usage in the panel. See `.claude/CLAUDE.md` for the
-architecture, the usage API, and the credentials-path helpers in
+KDE Plasma 6 widget (pure QML and one shell script, no compiled code) that
+shows Claude Code session and weekly usage in the panel. The usage comes from
+Claude Code itself: `contents/scripts/usage_report.sh` runs
+`claude auth status --json` and `claude -p "/usage"`, and
+`contents/ui/usageparse.js` parses its output. See `.claude/CLAUDE.md` for the
+architecture, the report shape, and the config-folder helpers in
 `contents/ui/main.qml`. Those rules apply to every agent, not only Claude.
 
 The sibling widget [Codex Usage](https://github.com/izll/plasma-codex-usage)
@@ -16,7 +19,14 @@ if you only change this one.
 
 ## Build and test
 
-There is no build step and no automated test suite. To try a change:
+There is no build step. Two small test suites cover the parser and the runner:
+
+```bash
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qml tests/parse_test.qml   # usageparse.js
+sh tests/runner_test.sh                                              # usage_report.sh against tests/fake-claude.sh
+```
+
+To try a change:
 
 ```bash
 ./install.sh                                 # copies contents/ and metadata.json to ~/.local/share/plasma/plasmoids/
@@ -45,11 +55,31 @@ These come from real bugs; please keep them.
 - **`QtQuick.LocalStorage` only through a Loader** (see `CacheStore.qml`). It
   is a separate package on Debian and Ubuntu; a direct `import` stops the whole
   widget from loading where it is missing.
-- **Credentials.** Only read Claude Code's own credentials, through the helpers
-  in `main.qml`. Do not read, decrypt or reuse other applications' tokens (for
-  example Claude Desktop's): Anthropic's terms do not allow third-party tools
-  to collect or intermediate Claude.ai session tokens. Never log or print
-  token values.
+- **Never read `.credentials.json` (or `.claude.json`).** Anthropic's terms do
+  not allow third-party tools to collect, use or intermediate Claude.ai
+  credentials and session tokens, and a tool using the saved login can log the
+  user out. Get the sign-in, e-mail and plan from `claude auth status --json`
+  and the usage from `claude -p "/usage"` (both through `usage_report.sh`).
+  Never call the usage API with Claude Code's OAuth token, and do not read,
+  decrypt or reuse other applications' tokens either (for example Claude
+  Desktop's). Never log or print token values.
+- **The `/usage` run keeps its safety flags.** Hooks off
+  (`--settings '{"disableAllHooks":true}'`), `--setting-sources user`,
+  `--strict-mcp-config`, `--safe-mode`, `--no-session-persistence`, run from
+  `$XDG_RUNTIME_DIR` with stdin from `/dev/null`, under `nice` and `timeout`.
+  Keep the turns/cost fail-safe. `tests/fake-claude.sh` fails a run without
+  them.
+- **`processChecker` must not see the widget's own `claude`.** Its `pgrep`
+  filters the runner's `claude -p /usage` and `claude auth status` by their
+  arguments, and its result is ignored while `usageRunInFlight` and for 10 s
+  after a run; otherwise "Hide when Claude is not running" flickers and every
+  run starts another.
+- **Changing a polled DataSource's `connectedSources` from its own
+  `onNewData` crashes plasmashell** (#32: the SignalRelay delivering the data
+  is deleted). Change the state it depends on in `Qt.callLater` (see
+  `authWatcher`, `cliChecker`). One-shot commands get their own DataSource with
+  `interval: 0` and `connectedSources: []`, connected per run and disconnected
+  in `onNewData` (see `usageRunner`).
 - **No layout loops.** In the vertical layout the widget's height comes from
   its content, so items must not size themselves from `parent.height` there
   (this hung plasmashell at 100% CPU, #26).

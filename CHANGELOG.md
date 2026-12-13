@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Usage now comes from Claude Code itself, not from its sign-in token.** Anthropic does not allow third-party tools to use or intermediate Claude.ai credentials, and Claude Code's docs name usage tools that use the saved login as a cause of repeated logouts. The widget no longer reads `.credentials.json` or `.claude.json` and no longer calls the usage API with your OAuth token. A small script (`contents/scripts/usage_report.sh`) runs `claude auth status --json` for the sign-in, e-mail and plan, and `claude -p "/usage" --output-format stream-json` for the limits: a local command that sends no prompt, uses no turns and costs nothing, run with hooks, MCP servers, project settings and transcripts turned off, under `nice` and a 60-second timeout. Several widgets on one account share one run per refresh. If a run ever reports turns or cost, the widget stops running it and asks to be updated
+- **Needs Claude Code installed and signed in** with a Claude subscription. New messages for "Claude Code is too old to report usage" (run `claude update`) and for a sign-in without a subscription (API key or cloud provider)
+- The refresh interval is at least 3 minutes when the usage comes from Claude Code, since every refresh starts it for a few seconds
+- While signed out, the widget checks `claude auth status` every minute instead of watching the credentials file
+- When no 5-hour window is running (Claude Code then reports no session limit), Session shows 0% and "Not started", with no reset countdown and no session alert
+- Extra usage without a monthly cap shows "Unlimited" instead of being hidden. The amount uses 0 decimals for zero-decimal currencies (JPY, KRW, ...)
+- "Hide when Claude is not running" ignores the widget's own `claude` runs
+- Account tab: "Credentials path" is now **Claude config folder** (an old value ending in `/.credentials.json` is read as its folder), "Custom API" is now **Custom usage endpoint (API key)** and works as before
+- The proxy setting reaches Claude Code only as an http(s) proxy (`HTTPS_PROXY`); a SOCKS proxy still applies to the service status and update checks
+- Rate limits on the usage back off 15, 30, then 60 minutes
+
+### Removed
+
+- Reading `.credentials.json` and `.claude.json`, and the direct `/api/oauth/usage` request with the OAuth token (`contents/scripts/fetch_usage.sh`)
+- The **Automatically refresh expired session** setting and `contents/scripts/silent-refresh.sh`: Claude Code refreshes its own sign-in
+- A credentials file outside a Claude config folder (for example one copied from another machine) can no longer be used
+- The server's reason for disabled extra usage ([#58](https://github.com/izll/plasma-claude-usage/pull/58)) is not in Claude Code's report, so a disabled extra usage stays hidden (still shown with a custom usage endpoint)
+
 ## [2.9.0] - 2026-12-13
 
 ### Added
