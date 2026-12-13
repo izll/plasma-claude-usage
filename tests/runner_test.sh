@@ -231,5 +231,14 @@ reset_state
 OUT=$(runner auth)
 check "auth safe env" has '^AUTH 0 '
 
+# 26. install.sh leaves no removed files behind (review #10)
+INST="$WORK/inst/.local/share/plasma/plasmoids/org.kde.plasma.claudeusage"
+mkdir -p "$INST/contents/scripts"
+echo stale >"$INST/contents/scripts/fetch_usage.sh"
+env -i PATH=/usr/bin:/bin HOME="$WORK/inst" bash "$HERE/../install.sh" >/dev/null 2>&1
+check "install removes stale script" [ ! -e "$INST/contents/scripts/fetch_usage.sh" ]
+check "install copies runner" [ -f "$INST/contents/scripts/usage_report.sh" ]
+check "install copies metadata" [ -f "$INST/metadata.json" ]
+
 echo "runner_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
