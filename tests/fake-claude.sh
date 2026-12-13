@@ -1,0 +1,65 @@
+#!/bin/sh
+# Stand-in for the claude CLI, for tests/runner_test.sh.
+#
+#   FAKE_MODE   ok (default) | signedout | unsafe | slow | noreport | hooks
+#   FAKE_LOG    file that gets one line per /usage run
+#   FAKE_SLEEP  seconds a "slow" run takes (default 2)
+#
+# A /usage run without the safety flags and environment the widget must
+# always use exits 99, so a test notices when one goes missing.
+
+MODE=${FAKE_MODE:-ok}
+
+if [ "$1" = "--version" ]; then
+    echo "9.9.9 (Claude Code)"
+    exit 0
+fi
+
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
+    if [ "$MODE" = "signedout" ]; then
+        echo '{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty","loginExpiresAt":null}'
+        exit 1
+    fi
+    printf '{\n  "loggedIn": true,\n  "authMethod": "claude.ai",\n  "email": "user@example.invalid",\n  "subscriptionType": "max",\n  "planTier": "max_20x"\n}\n'
+    exit 0
+fi
+
+if [ "$1" != "-p" ] || [ "$2" != "/usage" ]; then
+    echo "fake-claude: unexpected arguments: $*" >&2
+    exit 98
+fi
+
+ARGS=" $* "
+for need in " --output-format stream-json " " --no-session-persistence " \
+            ' --settings {"disableAllHooks":true} ' " --setting-sources user " \
+            " --strict-mcp-config " " --safe-mode " " --include-hook-events "; do
+    case "$ARGS" in
+        *"$need"*) ;;
+        *) echo "fake-claude: missing$need" >&2; exit 99 ;;
+    esac
+done
+[ "$DISABLE_AUTOUPDATER" = "1" ] || exit 99
+[ "$ENABLE_CLAUDEAI_MCP_SERVERS" = "false" ] || exit 99
+[ "$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" = "1" ] || exit 99
+# Never run inside a project
+[ "$(pwd -P)" = "$(cd "${XDG_RUNTIME_DIR:-/tmp}" && pwd -P)" ] || exit 99
+
+[ -n "$FAKE_LOG" ] && echo "run ${CLAUDE_CONFIG_DIR:-default}" >>"$FAKE_LOG"
+
+case "$MODE" in
+    slow) sleep "${FAKE_SLEEP:-2}" ;;
+esac
+
+TURNS=0
+COST=0
+[ "$MODE" = "unsafe" ] && TURNS=1 && COST=0.0123
+
+echo '{"type":"system","subtype":"init","cwd":"/run/user/1000","tools":["Bash"],"model":"x"}'
+[ "$MODE" = "hooks" ] && echo '{"type":"system","subtype":"hook_started","hook_name":"SessionStart"}'
+if [ "$MODE" = "noreport" ]; then
+    echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Total cost: $0.00"}]},"local_command_source":"<local-command-stdout>Total cost: $0.00</local-command-stdout>"}'
+else
+    echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"..."}]},"usage_report":{"session":{"total_cost_usd":0},"rate_limits":{"limits":[{"kind":"weekly_all","group":"weekly","percent":79,"severity":"warning","is_active":true,"resets_at":"2026-12-15T16:00:00.011529+00:00","scope":null}],"extra_usage":{"is_enabled":false,"monthly_limit":null,"used_credits":null,"utilization":null,"currency":null}}}}'
+fi
+echo "{\"is_error\":false,\"num_turns\":$TURNS,\"type\":\"result\",\"subtype\":\"success\",\"total_cost_usd\":$COST,\"result\":\"Current week (all models): 79% used\"}"
+exit 0
