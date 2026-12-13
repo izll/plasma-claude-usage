@@ -163,6 +163,8 @@ PlasmoidItem {
     property var tokenStats: []
     property bool sessionActive: false  // is_active: the limit that binds right now
     property bool weeklyActive: false
+    property string sessionSeverity: ""  // server-side level from the limits array, e.g. "normal"
+    property string weeklySeverity: ""
 
     // v2.1: time-aware coloring, extra usage, installations, notifications
     property double nowTick: Date.now()
@@ -244,6 +246,8 @@ PlasmoidItem {
         root.modelUsage = cache.models || []
         root.sessionActive = cache.sessionActive || false
         root.weeklyActive = cache.weeklyActive || false
+        root.sessionSeverity = cache.sessionSeverity || ""
+        root.weeklySeverity = cache.weeklySeverity || ""
         root.usageSamples = cache.samples || []
         root.extraEnabled = cache.extraEnabled || false
         root.extraUsedCents = cache.extraUsed || 0
@@ -327,6 +331,8 @@ PlasmoidItem {
             models: root.modelUsage,
             sessionActive: root.sessionActive,
             weeklyActive: root.weeklyActive,
+            sessionSeverity: root.sessionSeverity,
+            weeklySeverity: root.weeklySeverity,
             samples: root.usageSamples,
             extraEnabled: root.extraEnabled,
             extraUsed: root.extraUsedCents,
@@ -482,6 +488,8 @@ PlasmoidItem {
             root.modelLimits = []
             root.sessionActive = false
             root.weeklyActive = false
+            root.sessionSeverity = ""
+            root.weeklySeverity = ""
             root.usageSamples = []
             root.tokenStats = []
             updatePlanName()
@@ -973,15 +981,26 @@ PlasmoidItem {
                 var limits = []
                 root.sessionActive = false
                 root.weeklyActive = false
+                root.sessionSeverity = ""
+                root.weeklySeverity = ""
                 if (data.limits && data.limits.length > 0) {
                     for (var i = 0; i < data.limits.length; i++) {
                         var entry = data.limits[i]
-                        if (entry.kind === "session") { root.sessionActive = !!entry.is_active; continue }
-                        if (entry.kind === "weekly_all") { root.weeklyActive = !!entry.is_active; continue }
+                        if (entry.kind === "session") {
+                            root.sessionActive = !!entry.is_active
+                            root.sessionSeverity = entry.severity || ""
+                            continue
+                        }
+                        if (entry.kind === "weekly_all") {
+                            root.weeklyActive = !!entry.is_active
+                            root.weeklySeverity = entry.severity || ""
+                            continue
+                        }
                         var scope = entry.scope || {}
                         var label = (scope.model && scope.model.display_name) || scope.surface || entry.kind
                         limits.push({ label: label, percent: entry.percent || 0, isActive: !!entry.is_active,
-                                      resetsAt: entry.resets_at ? new Date(entry.resets_at).getTime() : 0 })
+                                      resetsAt: entry.resets_at ? new Date(entry.resets_at).getTime() : 0,
+                                      severity: entry.severity || "" })
                     }
                 } else {
                     if (data.seven_day_sonnet) limits.push({ label: "Sonnet", percent: data.seven_day_sonnet.utilization || 0 })
@@ -1271,7 +1290,7 @@ PlasmoidItem {
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
                             text: Math.round(root.shown(root.sessionUsagePercent)) + "%"
-                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
                             font.bold: true
                         }
                     }
@@ -1287,7 +1306,7 @@ PlasmoidItem {
                             width: parent.width * Math.min(root.shown(root.sessionUsagePercent) / 100, 1)
                             height: parent.height
                             radius: root.classicBarHeight / 2
-                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined)
+                            color: root.getUsageColor(root.sessionUsagePercent, root.useTimeAware ? root.sessionTimePct : undefined, root.sessionSeverity)
                         }
                         Rectangle {
                             visible: root.useTimeAware && root.sessionTimePct >= 0
@@ -1321,7 +1340,7 @@ PlasmoidItem {
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
                             text: Math.round(root.shown(root.weeklyUsagePercent)) + "%"
-                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
                             font.bold: true
                         }
                     }
@@ -1337,7 +1356,7 @@ PlasmoidItem {
                             width: parent.width * Math.min(root.shown(root.weeklyUsagePercent) / 100, 1)
                             height: parent.height
                             radius: root.classicBarHeight / 2
-                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                            color: root.getUsageColor(root.weeklyUsagePercent, root.useTimeAware ? root.weeklyTimePct : undefined, root.weeklySeverity)
                         }
                         Rectangle {
                             visible: root.useTimeAware && root.weeklyTimePct >= 0
@@ -1459,7 +1478,7 @@ PlasmoidItem {
                             Item { Layout.fillWidth: true }
                             PlasmaComponents.Label {
                                 text: Math.round(root.shown(modelData.percent)) + "%"
-                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                                 font.bold: true
                             }
                         }
@@ -1475,7 +1494,7 @@ PlasmoidItem {
                                 width: parent.width * Math.min(root.shown(modelData.percent) / 100, 1)
                                 height: parent.height
                                 radius: root.classicBarHeight / 2
-                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined)
+                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
                             }
                             Rectangle {
                                 visible: root.useTimeAware && root.weeklyTimePct >= 0
@@ -2125,15 +2144,23 @@ PlasmoidItem {
         return Math.max(0, Math.min(100, (periodMs - remaining) / periodMs * 100))
     }
 
-    function getUsageColor(percent, timePct) {
+    // Level 0 = ok, 1 = warn, 2 = bad. The server severity can only raise it.
+    function getUsageColor(percent, timePct, severity) {
+        var level
         if (timePct === undefined || timePct === null || timePct < 0) {
-            if (percent < 50) return Kirigami.Theme.positiveTextColor
-            if (percent < 80) return Kirigami.Theme.neutralTextColor
-            return Kirigami.Theme.negativeTextColor
+            level = percent < 50 ? 0 : (percent < 80 ? 1 : 2)
+        } else {
+            level = (percent >= 100 || percent > timePct) ? 2 : (percent > timePct * 0.75 ? 1 : 0)
         }
-        if (percent >= 100 || percent > timePct) return Kirigami.Theme.negativeTextColor
-        if (percent > timePct * 0.75) return Kirigami.Theme.neutralTextColor
-        return Kirigami.Theme.positiveTextColor
+        level = Math.max(level, severityLevel(severity))
+        return [Kirigami.Theme.positiveTextColor, Kirigami.Theme.neutralTextColor, Kirigami.Theme.negativeTextColor][level]
+    }
+
+    // Only "normal" has been observed so far; "warning" maps to warn, and any
+    // other non-normal value is treated as critical.
+    function severityLevel(severity) {
+        if (!severity || severity === "normal") return 0
+        return severity === "warning" ? 1 : 2
     }
 
     // Amounts come in minor units (cents) of the account's own currency

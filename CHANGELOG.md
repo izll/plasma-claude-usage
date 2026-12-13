@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Extra usage disabled reason**: when the server disables extra usage (for example `out_of_credits`), keeps the Extra Usage section visible and shows the reason instead of hiding it. Sections disabled by the user stay hidden ([#58](https://github.com/izll/plasma-claude-usage/pull/58), thanks @gdevenyi)
 - **Active limit marker**: reads `is_active` from the usage API `limits` array and marks the currently binding limit (session, weekly, or model) with `●` after its title in both popups ([#60](https://github.com/izll/plasma-claude-usage/pull/60), thanks @gdevenyi)
 - **Per-model reset countdown**: stores each model limit's own `resets_at` timestamp from the `limits` array and shows its reset countdown in both popups whenever it differs from the weekly reset time ([#61](https://github.com/izll/plasma-claude-usage/pull/61), thanks @gdevenyi)
+- **Server limit severity in usage colours**: reads each entry's `severity` from the usage API `limits` array and lets a non-normal server severity raise the warning colour across all panel styles and both popups (local thresholds still apply) ([#59](https://github.com/izll/plasma-claude-usage/pull/59), thanks @gdevenyi)
 
 ### Fixed
 
