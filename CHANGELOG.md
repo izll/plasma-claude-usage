@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Even-pace line in the 7-day trend**: a dashed line goes from 0% at the start of each weekly window to 100% at its reset, so you can see if you use the weekly limit faster (trend above the line) or slower (below) than an even pace. Shown when "Time-proportional warnings" is on.
 
+### Fixed
+
+- **Extra usage currency**: formats extra usage amounts using `extra_usage.currency` and `decimal_places` from the API instead of always showing `$` (USD).
+
 ## [2.8.0] - 2026-12-10
 
 ### Added
