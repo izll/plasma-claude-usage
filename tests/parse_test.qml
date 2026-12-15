@@ -90,6 +90,8 @@ Item {
         eq("extra unlimited", P.parseUsageReport(F.report([], F.EXTRA_UNLIMITED)).extra,
            { enabled: true, unlimited: true, usedCents: 320, limitCents: 0, currency: "EUR", decimals: 2, disabledReason: "" })
         eq("extra no currency", P.parseUsageReport(F.report([], F.EXTRA_NO_CURRENCY)).extra.currency, "USD")
+        eq("extra lower currency", P.parseUsageReport(F.report([], { is_enabled: true, monthly_limit: 5000, used_credits: 100, currency: "eur" })).extra,
+           { enabled: true, unlimited: false, usedCents: 100, limitCents: 5000, currency: "EUR", decimals: 2, disabledReason: "" })
         eq("extra missing", P.parseUsageReport({ rate_limits: { limits: [] } }).extra.enabled, false)
     }
 

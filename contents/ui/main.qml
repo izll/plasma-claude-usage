@@ -263,7 +263,7 @@ PlasmoidItem {
         root.extraEnabled = cache.extraEnabled || false
         root.extraUsedCents = cache.extraUsed || 0
         root.extraLimitCents = cache.extraLimit || 0
-        root.extraCurrency = cache.extraCurrency || "USD"
+        root.extraCurrency = String(cache.extraCurrency || "USD").toUpperCase()
         root.extraDecimals = typeof cache.extraDecimals === "number" ? cache.extraDecimals : 2
         root.extraDisabledReason = cache.extraDisabledReason || ""
         root.extraUnlimited = cache.extraUnlimited || false
@@ -511,6 +511,13 @@ PlasmoidItem {
             root.weeklySeverity = ""
             root.usageSamples = []
             root.tokenStats = []
+            root.extraEnabled = false
+            root.extraUnlimited = false
+            root.extraUsedCents = 0
+            root.extraLimitCents = 0
+            root.extraCurrency = "USD"
+            root.extraDecimals = 2
+            root.extraDisabledReason = ""
             // An instance with its own account keeps its own row; whatever it
             // holds belongs to the previous account.
             dropConfigCache()

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Extra usage currency normalisation and account-switch reset**: upper-cases currency codes from the API/report and cache, and resets `extra*` fields when switching Claude config folders so a switched account without cache never shows the previous account's extra usage.
+
 ## [3.0.0] - 2026-12-15
 
 ### Changed
