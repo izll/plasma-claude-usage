@@ -5,6 +5,7 @@ import org.kde.plasma.components as PlasmaComponents
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.core as PlasmaCore
+import "usageparse.js" as UsageParse
 
 PlasmoidItem {
     id: root
@@ -24,7 +25,6 @@ PlasmoidItem {
     property string sessionReset: ""
     property string weeklyReset: ""
     property string errorMsg: ""
-    property string accessToken: ""
     property string apiKey: ""
     property string baseUrl: ""
     property bool isLoading: false
@@ -68,13 +68,21 @@ PlasmoidItem {
     readonly property bool hasKnownError: root.errorMsg !== "" || root.hasTokenError
         || root.hasRateLimitError || root.hasNetworkError
     // Claude Code has no usable sign-in: never signed in, signed out, or the
-    // sign-in ended (the credentials file then keeps a "loginEnded" reason,
-    // e.g. "time_limit", next to an empty accessToken). The popup offers a
-    // "Sign in" button and tokenWatcher picks the new sign-in up by itself.
+    // sign-in ran out (`claude auth status` then reports loggedIn false with
+    // a past loginExpiresAt). The popup offers a "Sign in" button and
+    // authWatcher picks the new sign-in up by itself.
     property bool signedOut: false
     property string loginEndedReason: ""
-    property bool autoRefreshAttempted: false
-    property bool silentRefreshRunning: false
+    // A sign-in worked since the widget started, so losing it is notified
+    property bool wasSignedIn: false
+    // usage_report.sh is running (one run at a time), and when the last one
+    // ended: processChecker ignores claude processes meanwhile (our own run).
+    property bool usageRunInFlight: false
+    property double usageRunEndedAt: 0
+    // A /usage run took turns or cost money: polling stops (see usage_report.sh)
+    property bool usageUnsafe: false
+    // No session row in the report: the 5-hour window has not started
+    property bool sessionIdle: false
     property int rateLimitRetryCount: 0
     property int rateLimitRetryMs: 0
     property double lastFetchTime: 0
@@ -83,20 +91,21 @@ PlasmoidItem {
     readonly property int minFetchIntervalMs: 55000
     readonly property int staleThresholdMs: root.hasRateLimitError && root.rateLimitRetryMs > 0
         ? root.rateLimitRetryMs + 60000
-        : Math.max(Plasmoid.configuration.refreshInterval || 1, 1) * 60000 * 3
+        : root.usageIntervalMs * 3
 
-    // signedOut is part of tokenWatcher's connectedSources, and both functions
+    // signedOut is part of authWatcher's connectedSources, and both functions
     // are called from data handlers, so the flag changes after the delivery
-    // (see tokenWatcher).
+    // (see authWatcher).
     function markSignedOut(reason, notify) {
         root.loginEndedReason = reason || ""
-        root.accessToken = ""
+        root.wasSignedIn = false
+        root.accountEmail = ""
         root.errorMsg = root.loginEndedReason === "time_limit" ? i18n.tr("Sign-in expired") : i18n.tr("Not logged in")
         root.isLoading = false
         if (notify) sendNotification(root.errorMsg, root.signInHint)
         // A pending rate limit no longer matters, and its state would keep the
         // error box (and the Sign in button) hidden. signedOut is set first so
-        // tokenWatcher stays connected throughout.
+        // authWatcher stays connected throughout.
         Qt.callLater(function() {
             root.signedOut = true
             root.hasRateLimitError = false
@@ -108,6 +117,7 @@ PlasmoidItem {
     function markSignedIn() {
         if (root.signedOut) Qt.callLater(function() { root.signedOut = false })
         root.loginEndedReason = ""
+        root.wasSignedIn = true
     }
 
     readonly property string signInHint: root.showCliMissing
@@ -119,9 +129,9 @@ PlasmoidItem {
 
     // Claude Code CLI on PATH, looked up through a login shell like the
     // terminal buttons use. Checked at startup and, while it is missing,
-    // every 5 minutes, so installing it is noticed without a restart. An
-    // existing sign-in is read without the CLI, but signing in and the
-    // terminal buttons need it.
+    // every 5 minutes, so installing it is noticed without a restart. The
+    // usage itself comes from the CLI (usage_report.sh prints NOCLI without
+    // it), as do signing in and the terminal buttons.
     property bool cliChecked: false
     property bool claudeCliMissing: false
     readonly property bool showCliMissing: root.claudeCliMissing && !root.baseUrl
@@ -131,14 +141,16 @@ PlasmoidItem {
         id: cliChecker
         engine: "executable"
         interval: 300000
+        // The runner's own lookup (PATH, ~/.local/bin, ~/.claude/local, a
+        // login shell), so this check and the usage run never disagree
         connectedSources: !root.cliChecked || root.claudeCliMissing
-            ? ["bash -lc 'command -v claude' 2>/dev/null"] : []
+            ? [root.usageWhichCmd] : []
 
         // Both flags feed connectedSources, so they change after the
-        // delivery (see tokenWatcher).
+        // delivery (see authWatcher).
         onNewData: function(sourceName, data) {
-            var missing = (data["stdout"] || "").trim() === ""
-            if (missing && !root.claudeCliMissing) console.log("Claude Usage: Claude Code CLI not found on PATH")
+            var missing = (data["stdout"] || "").trim().indexOf("CLI ") !== 0
+            if (missing && !root.claudeCliMissing) console.log("Claude Usage: Claude Code CLI not found")
             Qt.callLater(function() {
                 root.cliChecked = true
                 root.claudeCliMissing = missing
@@ -155,10 +167,6 @@ PlasmoidItem {
         && root.claudeVersion !== "" && root.latestVersion !== ""
         && isNewerVersion(root.latestVersion, root.claudeVersion)
     readonly property bool metricsVisible: root.errorMsg === "" || root.hasTokenError || root.hasRateLimitError || root.hasNetworkError
-
-    property string accountTier: ""
-    property string credsTier: ""
-    property string credsSub: ""
 
     property var tokenStats: []
     property bool sessionActive: false  // is_active: the limit that binds right now
@@ -190,9 +198,11 @@ PlasmoidItem {
     property real extraLimitCents: 0
     property string extraCurrency: "USD"
     property int extraDecimals: 2
-    property string extraDisabledReason: ""  // e.g. "out_of_credits"; empty when enabled or turned off by the user
+    property string extraDisabledReason: ""  // e.g. "out_of_credits"; empty when enabled or turned off by the user (custom endpoint only)
+    property bool extraUnlimited: false  // extra usage on without a monthly cap
     readonly property bool extraVisible: root.extraEnabled || (root.extraDisabledReason !== "" && root.extraLimitCents > 0)
     readonly property real extraPercent: root.extraLimitCents > 0 ? root.extraUsedCents / root.extraLimitCents * 100 : 0
+    readonly property string extraLimitText: root.extraUnlimited ? i18n.tr("Unlimited") : root.formatMoney(root.extraLimitCents)
     property var installations: []
     property var alertedThresholds: ({})
 
@@ -245,6 +255,7 @@ PlasmoidItem {
         }
         root.modelUsage = cache.models || []
         root.sessionActive = cache.sessionActive || false
+        root.sessionIdle = cache.sessionIdle || false
         root.weeklyActive = cache.weeklyActive || false
         root.sessionSeverity = cache.sessionSeverity || ""
         root.weeklySeverity = cache.weeklySeverity || ""
@@ -255,6 +266,7 @@ PlasmoidItem {
         root.extraCurrency = cache.extraCurrency || "USD"
         root.extraDecimals = typeof cache.extraDecimals === "number" ? cache.extraDecimals : 2
         root.extraDisabledReason = cache.extraDisabledReason || ""
+        root.extraUnlimited = cache.extraUnlimited || false
         root.planName = cache.plan || ""
         root.sessionReset = cache.sessionReset || ""
         root.weeklyReset = cache.weeklyReset || ""
@@ -330,6 +342,7 @@ PlasmoidItem {
             weeklyResetTs: root.weeklyResetTime ? root.weeklyResetTime.getTime() : null,
             models: root.modelUsage,
             sessionActive: root.sessionActive,
+            sessionIdle: root.sessionIdle,
             weeklyActive: root.weeklyActive,
             sessionSeverity: root.sessionSeverity,
             weeklySeverity: root.weeklySeverity,
@@ -339,10 +352,13 @@ PlasmoidItem {
             extraLimit: root.extraLimitCents,
             extraCurrency: root.extraCurrency,
             extraDecimals: root.extraDecimals,
-            extraDisabledReason: root.extraDisabledReason
+            extraDisabledReason: root.extraDisabledReason,
+            extraUnlimited: root.extraUnlimited
         }
         // Model names for the settings page
-        var known = (root.modelLimits || []).map(function(m) { return m.label || "" })
+        // Rows that are only a kind (e.g. "Team weekly") are no model
+        var known = (root.modelLimits || []).filter(function(m) { return m.scope !== "" })
+            .map(function(m) { return m.label || "" })
             .filter(function(n) { return n !== "" }).join(",")
         if (known !== "" && known !== Plasmoid.configuration.knownModels)
             Plasmoid.configuration.knownModels = known
@@ -378,68 +394,73 @@ PlasmoidItem {
         }
     }
 
-    // Token watcher
-    // Polled only while rate limited or signed out. A persistent source
-    // re-run by the engine, so plasma5support does not add and remove one
-    // every 30 s.
+    // Auth watcher
+    // Polled only while signed out: `claude auth status --json` through the
+    // runner (0.05 s, local), so signing in brings the usage back by itself.
+    // A persistent source re-run by the engine, so plasma5support does not
+    // add and remove one every minute.
     Plasma5Support.DataSource {
-        id: tokenWatcher
+        id: authWatcher
         engine: "executable"
-        interval: 30000
-        connectedSources: (root.hasRateLimitError || root.signedOut) && !root.baseUrl ? [readCredentialsCmd()] : []
+        interval: 60000
+        connectedSources: root.signedOut && !root.baseUrl && !root.claudeCliMissing ? [root.usageAuthCmd] : []
 
         onNewData: function(sourceName, data) {
-            var stdout = (data["stdout"] || "").trim()
-            if (stdout.length > 10) {
-                try {
-                    var creds = JSON.parse(stdout)
-                    var newToken = (creds.claudeAiOauth || {}).accessToken || ""
-                    if (newToken && newToken !== root.accessToken) {
-                        console.log("Claude Usage: New token detected, reloading")
-                        // Clearing hasRateLimitError or signedOut disconnects
-                        // this source, and plasma5support deletes the relay that
-                        // is delivering this data. The relay writes to itself
-                        // once this handler returns, so the reset waits until
-                        // then. refresh() re-reads the credentials (plan, expiry)
-                        // and fetches.
-                        Qt.callLater(function() {
-                            root.accessToken = newToken
-                            root.refresh()
-                        })
-                    }
-                } catch (e) {
-                    console.log("Claude Usage: Token watcher parse error:", e)
-                }
+            var run = UsageParse.parseRunnerOutput(data["stdout"] || "")
+            if (run.auth && run.auth.rc === 0 && run.auth.data && run.auth.data.loggedIn) {
+                console.log("Claude Usage: Claude Code sign-in detected, reloading")
+                // Clearing signedOut disconnects this source, and
+                // plasma5support deletes the relay that is delivering this
+                // data. The relay writes to itself once this handler
+                // returns, so the reset waits until then (#32).
+                Qt.callLater(function() {
+                    root.markSignedIn()
+                    root.refresh()
+                })
             }
         }
     }
 
-    // Process checker (visibility feature)
-    // Polled while the visibility setting needs it, as one persistent source
+    // Process checker: is a Claude Code process (not the widget's own) running?
+    // Drives the visibility setting and the idle rate (usageIntervalMs), so it
+    // runs in every visibility mode, as one persistent source.
+    // The widget's own `claude -p /usage` and `claude auth status` runs are
+    // filtered out by their arguments, and the result is ignored while a run
+    // is in flight and for 10 s after it, so they never count as "Claude is
+    // running" (the hide modes would flicker and every run start another).
+    readonly property int ownRunGraceMs: 10000
+    // Any Claude Code process, whatever the visibility setting. Assumed
+    // running until the first check.
+    property bool claudeProcessRunning: true
+
     Plasma5Support.DataSource {
         id: processChecker
         engine: "executable"
         interval: Math.max(Plasmoid.configuration.processCheckInterval || 30, 5) * 1000
-        connectedSources: (Plasmoid.configuration.processVisibility || "always") !== "always"
-            ? ["pgrep -x claude 2>/dev/null"] : []
+        connectedSources: ["pgrep -ax claude 2>/dev/null | grep -v -e ' -p /usage --output-format stream-json' -e ' auth status --json'"]
 
         onNewData: function(sourceName, data) {
             var stdout = data["stdout"] || ""
 
-            if (root.silentRefreshRunning) return
+            if (root.usageRunInFlight || Date.now() - root.usageRunEndedAt < root.ownRunGraceMs) return
 
-            var wasRunning = root.claudeRunning
-            root.claudeRunning = stdout.trim().length > 0
+            var running = stdout.trim().length > 0
+            var wasRunning = root.claudeProcessRunning
+            root.claudeProcessRunning = running
 
             var vis = Plasmoid.configuration.processVisibility || "always"
-            if (vis === "fully_hidden") {
-                Plasmoid.status = root.claudeRunning
-                    ? PlasmaCore.Types.ActiveStatus
-                    : PlasmaCore.Types.HiddenStatus
+            if (vis !== "always") {
+                root.claudeRunning = running
+                if (vis === "fully_hidden") {
+                    Plasmoid.status = running
+                        ? PlasmaCore.Types.ActiveStatus
+                        : PlasmaCore.Types.HiddenStatus
+                }
             }
 
-            if (root.claudeRunning && !wasRunning) {
-                loadCredentials()
+            // Back from the idle rate: fetch now
+            if (running && !wasRunning) {
+                loadUsage(false)
             }
         }
     }
@@ -468,18 +489,15 @@ PlasmoidItem {
     Connections {
         target: Plasmoid.configuration
         function onCredentialsPathChanged() {
-            // Reads already in flight carry the old path in their source name,
-            // so drop them before they can land on top of the new account.
-            fileReader.connectedSources = []
-            usageFetcher.connectedSources = []
-            emailReader.connectedSources = []
+            // A run already in flight carries the old folder in its source
+            // name, so drop it before it can land on top of the new account.
+            usageRunner.connectedSources = []
+            root.usageRunInFlight = false
+            usageRunWatchdog.stop()
 
-            root.accessToken = ""
-            root.credsTier = ""
-            root.credsSub = ""
             root.accountEmail = ""
-            root.accountTier = ""
-            root.credentialsRetryCount = 0
+            root.wasSignedIn = false
+            root.usageUnsafe = false
             root.alertedThresholds = ({})
             root.planName = ""
             root.sessionUsagePercent = 0
@@ -487,12 +505,12 @@ PlasmoidItem {
             root.modelUsage = []
             root.modelLimits = []
             root.sessionActive = false
+            root.sessionIdle = false
             root.weeklyActive = false
             root.sessionSeverity = ""
             root.weeklySeverity = ""
             root.usageSamples = []
             root.tokenStats = []
-            updatePlanName()
             // An instance with its own account keeps its own row; whatever it
             // holds belongs to the previous account.
             dropConfigCache()
@@ -506,10 +524,14 @@ PlasmoidItem {
     }
 
     // --- Claude config location ------------------------------------------
-    // An empty credentialsPath keeps the original behaviour, $CLAUDE_CONFIG_DIR
-    // included. A value ending in .json is the credentials file itself;
-    // anything else is the Claude config folder and the file name is appended.
+    // The "Claude config folder" setting (credentialsPath, its name from
+    // when it pointed at the credentials file). Empty keeps Claude Code's
+    // own choice, $CLAUDE_CONFIG_DIR included. A path to a file (an old
+    // ".../.credentials.json" value) stands for its folder. The widget never
+    // reads Claude Code's sign-in files: the folder is only handed to the
+    // claude processes it runs and used for the token stats.
     readonly property string configuredClaudePath: (Plasmoid.configuration.credentialsPath || "").trim()
+        .replace(/\/*\.credentials\.json$/, "").replace(/(.)\/+$/, "$1")
 
     // Shell-quotes a user-supplied path. A leading ~ is expanded here because
     // single quotes would otherwise hand it to cat literally.
@@ -522,8 +544,11 @@ PlasmoidItem {
 
     // The "Proxy" setting, for the widget's own requests (usage, service
     // status, update checks). The command text only changes with the
-    // setting, so it stays a constant executable source.
+    // setting, so it stays a constant executable source. Claude Code only
+    // takes an http(s) proxy (HTTPS_PROXY), so a SOCKS proxy applies to the
+    // curl requests only.
     readonly property string proxyUrl: (Plasmoid.configuration.proxyUrl || "").trim()
+    readonly property bool proxyIsHttp: /^https?:\/\//i.test(root.proxyUrl)
 
     function shQuote(s) {
         return "'" + String(s).replace(/'/g, "'\\''") + "'"
@@ -531,13 +556,6 @@ PlasmoidItem {
 
     function curlProxyArg() {
         return root.proxyUrl ? " --proxy " + shQuote(root.proxyUrl) : ""
-    }
-
-    function credentialsFileExpr() {
-        var p = root.configuredClaudePath
-        if (!p) return "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json\""
-        if (/\.json$/i.test(p)) return shQuotePath(p)
-        return shQuotePath(p.replace(/\/+$/, "") + "/.credentials.json")
     }
 
     function claudeDirExpr() {
@@ -552,16 +570,22 @@ PlasmoidItem {
 
     // Assignment prefix so child processes (claude, find) see the same folder.
     // Only emitted when configured, so the default command stays byte-identical.
-    // A .json path with any other name than .credentials.json is a standalone
-    // credentials file: the claude CLI can't be pointed at it, so it gets no
-    // CLAUDE_CONFIG_DIR and no silent refresh (claude would refresh a different file).
-    readonly property bool standaloneCredsFile: /\.json$/i.test(root.configuredClaudePath)
-        && !/(^|\/)\.credentials\.json$/.test(root.configuredClaudePath)
-
     function claudeDirEnvPrefix() {
-        return root.configuredClaudePath && !root.standaloneCredsFile
+        return root.configuredClaudePath
             ? "env CLAUDE_CONFIG_DIR=" + claudeDirExpr() + " " : ""
     }
+
+    // The usage runner's commands. Each is a constant string per setting
+    // (folder, proxy): poll, force, auth and which per configuration, as
+    // every distinct executable command stays in plasmashell's memory.
+    readonly property string usageScriptPath: Qt.resolvedUrl("../scripts/usage_report.sh").toString().replace("file://", "")
+    readonly property string usageCmdPrefix: claudeDirEnvPrefix()
+        + (root.proxyIsHttp ? "env HTTPS_PROXY=" + shQuote(root.proxyUrl) + " HTTP_PROXY=" + shQuote(root.proxyUrl) + " " : "")
+        + "sh " + shQuote(root.usageScriptPath)
+    readonly property string usagePollCmd: root.usageCmdPrefix + " poll"
+    readonly property string usageForceCmd: root.usageCmdPrefix + " force"
+    readonly property string usageAuthCmd: root.usageCmdPrefix + " auth"
+    readonly property string usageWhichCmd: root.usageCmdPrefix + " which"
 
     // Every instance pointed at its own account keeps its own cache, so usage,
     // plan and trend history never leak between accounts. The default instance
@@ -570,125 +594,40 @@ PlasmoidItem {
         ? "\"$HOME/.local/share/claude-usage-cache-" + Plasmoid.id + ".json\""
         : "$HOME/.local/share/claude-usage-cache.json"
 
-    function readCredentialsCmd() {
-        return "cat -- " + credentialsFileExpr() + " 2>/dev/null"
-    }
-
-    // Claude Code keeps the account file beside the config folder by default
-    // ($HOME/.claude.json) but inside it when CLAUDE_CONFIG_DIR is used, so
-    // look in the folder first and fall back to $HOME.
-    function readAccountCmd() {
-        if (!root.configuredClaudePath)
-            return "f=\"${CLAUDE_CONFIG_DIR:-$HOME}\"/.claude.json; [ -s \"$f\" ] || f=\"$HOME/.claude.json\"; cat \"$f\" 2>/dev/null"
-        // A configured folder only falls back to ~/.claude.json when it *is* the
-        // default folder -- otherwise a second account would show the first one's e-mail.
-        var dir = claudeDirExpr()
-        return "f=" + dir + "/.claude.json; [ -s \"$f\" ] || { [ " + dir + " -ef \"$HOME/.claude\" ] && f=\"$HOME/.claude.json\"; }; cat -- \"$f\" 2>/dev/null"
-    }
-
-    // Credentials reader
+    // Usage runner -- usage_report.sh asks Claude Code itself (`claude -p
+    // "/usage"`) and prints the line protocol usageparse.js reads. One-shot:
+    // its own DataSource with interval 0, connected per run and dropped in
+    // onNewData, never bound to state (#32). usageRunInFlight keeps it to one
+    // run at a time; the watchdog clears it should a run never report back
+    // (the script gives up after about 2.5 minutes).
     Plasma5Support.DataSource {
-        id: fileReader
+        id: usageRunner
         engine: "executable"
-        connectedSources: []
-
-        onNewData: function(sourceName, data) {
-            var stdout = data["stdout"] || ""
-            disconnectSource(sourceName)
-
-            if (stdout.length > 10) {
-                var oauth = null
-                try {
-                    oauth = JSON.parse(stdout).claudeAiOauth || {}
-                } catch (e) {
-                    console.log("Claude Usage: Failed to parse credentials:", e)
-                }
-                if (oauth === null) {
-                    // Possibly read while Claude Code was rewriting the file
-                    retryCredentialsOrSignOut()
-                    return
-                }
-
-                var hadToken = root.accessToken !== ""
-                root.accessToken = oauth.accessToken || ""
-                root.credsTier = oauth.rateLimitTier || ""
-                root.credsSub = oauth.subscriptionType || ""
-                updatePlanName()
-                root.credentialsRetryCount = 0
-
-                if (root.accessToken) {
-                    markSignedIn()
-                    root.errorMsg = ""
-                    emailReader.connectSource(readAccountCmd())
-                    var expiresAt = oauth.expiresAt || 0
-                    var isLocallyExpired = expiresAt > 0 && Date.now() >= expiresAt
-                    if (isLocallyExpired && Plasmoid.configuration.autoRefreshSession && !root.autoRefreshAttempted) {
-                        console.log("Claude Usage: Session locally expired, attempting proactive silent refresh")
-                        startSilentRefresh()
-                    } else {
-                        fetchUsageFromApi()
-                    }
-                } else {
-                    var reason = String(oauth.loginEnded || "")
-                    if (!root.signedOut)
-                        console.log("Claude Usage: No access token in the credentials file" + (reason ? " (sign-in ended: " + reason + ")" : ""))
-                    // Tell the user once, when a sign-in that worked ends
-                    markSignedOut(reason, hadToken)
-                }
-            } else {
-                if (!root.signedOut) console.log("Claude Usage: No credentials file found")
-                retryCredentialsOrSignOut()
-            }
-        }
-    }
-
-    function retryCredentialsOrSignOut() {
-        if (root.credentialsRetryCount < root.maxCredentialsRetries && !root.signedOut) {
-            root.credentialsRetryCount++
-            credentialsRetryTimer.start()
-        } else {
-            markSignedOut("", false)
-        }
-    }
-
-    // Silent session refresh runner
-    Plasma5Support.DataSource {
-        id: silentRefreshRunner
-        engine: "executable"
+        interval: 0
         connectedSources: []
 
         onNewData: function(sourceName, data) {
             disconnectSource(sourceName)
-            console.log("Claude Usage: Silent refresh finished, retrying credentials")
-            root.silentRefreshRunning = false
-            root.lastFetchTime = 0
-            loadCredentials()
+            root.usageRunInFlight = false
+            root.usageRunEndedAt = Date.now()
+            usageRunWatchdog.stop()
+            root.handleUsageRun(data["stdout"] || "", data["exit code"])
         }
     }
-
-    function startSilentRefresh() {
-        root.autoRefreshAttempted = true
-        if (root.standaloneCredsFile) {
-            console.log("Claude Usage: silent refresh skipped for a standalone credentials file")
-            return
-        }
-        root.silentRefreshRunning = true
-        console.log("Claude Usage: Starting silent session refresh")
-        var script = Qt.resolvedUrl("../scripts/silent-refresh.sh").toString().replace("file://", "")
-        silentRefreshRunner.connectSource(claudeDirEnvPrefix() + "sh '" + script + "'")
-    }
-
-    // Credentials retry for transient read failures (e.g. right after boot)
-    property int credentialsRetryCount: 0
-    readonly property int maxCredentialsRetries: 4
 
     Timer {
-        id: credentialsRetryTimer
-        interval: 2000
+        id: usageRunWatchdog
+        // Longer than the script can take (its own timeouts add up to about
+        // 170 s), so a run is never given up on while it still works; the
+        // flock makes a run started after this wait for the old one.
+        interval: 240000
         repeat: false
         onTriggered: {
-            console.log("Claude Usage: Retrying credentials read, attempt", root.credentialsRetryCount, "of", root.maxCredentialsRetries)
-            fileReader.connectSource(readCredentialsCmd())
+            console.log("Claude Usage: usage run did not report back, allowing a new one")
+            usageRunner.connectedSources = []
+            root.usageRunInFlight = false
+            root.usageRunEndedAt = Date.now()
+            root.isLoading = false
         }
     }
 
@@ -708,34 +647,6 @@ PlasmoidItem {
                 root.claudeVersion = match[1]
                 console.log("Claude Usage: Detected version:", root.claudeVersion)
                 refreshInstallations()
-            }
-        }
-    }
-
-    // Account email reader
-    Plasma5Support.DataSource {
-        id: emailReader
-        engine: "executable"
-        connectedSources: []
-
-        onNewData: function(sourceName, data) {
-            var stdout = (data["stdout"] || "").trim()
-            disconnectSource(sourceName)
-            if (stdout.length > 2) {
-                try {
-                    var acct = JSON.parse(stdout).oauthAccount || {}
-                    root.accountEmail = acct.emailAddress || ""
-                    root.accountTier = acct.userRateLimitTier || acct.organizationRateLimitTier || ""
-                    updatePlanName()
-                } catch (e) {
-                    console.log("Claude Usage: account info parse error:", e)
-                }
-            } else {
-                // No account file at the configured location - drop the
-                // previous account's details instead of showing them on.
-                root.accountEmail = ""
-                root.accountTier = ""
-                updatePlanName()
             }
         }
     }
@@ -877,10 +788,12 @@ PlasmoidItem {
         claudeLauncher.connectSource(claudeDirEnvPrefix() + "bash -c 'cd $HOME && if command -v konsole >/dev/null; then konsole --hold -e env -u CLAUDECODE bash -lc \"" + cmd + "\"; elif command -v gnome-terminal >/dev/null; then gnome-terminal -- env -u CLAUDECODE bash -lc \"" + cmd + "; exec bash\"; elif command -v xfce4-terminal >/dev/null; then xfce4-terminal --hold -e \"env -u CLAUDECODE bash -lc \\\"" + cmd + "\\\"\"; elif command -v xterm >/dev/null; then xterm -hold -e env -u CLAUDECODE bash -lc \"" + cmd + "\"; fi &'")
     }
 
-    function loadCredentials() {
+    // Usage comes from Claude Code (usage_report.sh), or from a custom
+    // endpoint with an API key.
+    function loadUsage(force) {
         root.isLoading = true
         var configBaseUrl = (Plasmoid.configuration.baseUrl || "").trim()
-        // While signed out the message stays until a token turns up, instead
+        // While signed out the message stays until a sign-in turns up, instead
         // of blinking at every poll.
         if (configBaseUrl || !root.signedOut) root.errorMsg = ""
         if (configBaseUrl) {
@@ -890,7 +803,7 @@ PlasmoidItem {
             root.planName = "API Key"
             console.log("Claude Usage: Using configured base URL:", root.baseUrl)
             if (root.apiKey) {
-                fetchUsageFromApi()
+                fetchUsageFromApi(force)
             } else {
                 root.errorMsg = "API key not configured"
                 root.isLoading = false
@@ -898,39 +811,131 @@ PlasmoidItem {
         } else {
             root.baseUrl = ""
             root.apiKey = ""
-            console.log("Claude Usage: No base URL configured, reading credentials file")
-            fileReader.connectSource(readCredentialsCmd())
+            runUsageReport(force)
         }
     }
 
-    // Usage fetcher — runs fetch_usage.sh (curl) in a fresh subprocess.
-    // plasmashell's in-process QML network stack goes stale after
-    // suspend/resume and XHR then fails with status 0 until the shell
-    // restarts; a per-poll subprocess never inherits that state.
-    Plasma5Support.DataSource {
-        id: usageFetcher
-        engine: "executable"
-        connectedSources: []
+    function runUsageReport(force) {
+        if (root.usageRunInFlight) {
+            console.log("Claude Usage: usage run already in flight, skipping")
+            return
+        }
+        if (root.usageUnsafe && !force) {
+            root.isLoading = false
+            return
+        }
+        var now = Date.now()
+        if (!force && root.lastFetchTime > 0 && (now - root.lastFetchTime) < root.minFetchIntervalMs) {
+            console.log("Claude Usage: Skipping fetch, too soon since last request")
+            root.isLoading = false
+            return
+        }
+        root.lastFetchTime = now
+        root.usageRunInFlight = true
+        usageRunWatchdog.restart()
+        if (root.proxyUrl && !root.proxyIsHttp && !root.socksProxyNoted) {
+            root.socksProxyNoted = true
+            console.log("Claude Usage: Claude Code takes only an http(s) proxy; the proxy setting is not used for the usage")
+        }
+        usageRunner.connectSource(force ? root.usageForceCmd : root.usagePollCmd)
+    }
+    property bool socksProxyNoted: false
 
-        onNewData: function(sourceName, data) {
-            disconnectSource(sourceName)
-            var stdout = data["stdout"] || ""
+    // One usage_report.sh run: states from usageparse.interpretRun()
+    function handleUsageRun(stdout, exitCode) {
+        root.isLoading = false
+        var run = UsageParse.parseRunnerOutput(stdout)
+        var r = UsageParse.interpretRun(run, Date.now())
+        if (run.hooks > 0) console.log("Claude Usage: hook events ran during the usage run:", run.hooks)
 
-            if (stdout.trim() === "NOCREDS") {
-                console.log("Claude Usage: fetch script found no access token")
-                markSignedOut(root.loginEndedReason, false)
-                return
-            }
+        if (r.account && r.account.loggedIn) {
+            root.accountEmail = r.account.email
+            if (r.account.plan !== "") root.planName = r.account.plan
+        }
+        if (r.state !== "nocli" && root.claudeCliMissing)
+            Qt.callLater(function() { root.claudeCliMissing = false })
 
-            var idx = stdout.lastIndexOf("\n")
-            var statusParts = (idx >= 0 ? stdout.substring(idx + 1) : "").trim().split(" ")
-            var body = idx >= 0 ? stdout.substring(0, idx) : ""
-            var status = parseInt(statusParts[0]) || 0
-            var retryAfter = parseInt(statusParts[1]) || 0
-            handleUsageResponse(status, body, retryAfter)
+        switch (r.state) {
+        case "ok":
+            markSignedIn()
+            root.usageUnsafe = false
+            applyUsage(r.usage)
+            console.log("Claude Usage: usage report" + (r.cached ? " (shared, " + run.status.age + " s old)" : "")
+                + " - session:", root.sessionIdle ? "not started" : root.sessionUsagePercent, "weekly:", root.weeklyUsagePercent)
+            break
+        case "nocli":
+            console.log("Claude Usage: Claude Code not found")
+            // Feeds cliChecker's sources, which this handler does not belong to;
+            // still after the delivery, like everywhere else.
+            Qt.callLater(function() {
+                root.cliChecked = true
+                root.claudeCliMissing = true
+            })
+            markSignedOut("", false)
+            break
+        case "signedout":
+            if (!root.signedOut) console.log("Claude Usage: Claude Code is not signed in" + (r.reason ? " (" + r.reason + ")" : ""))
+            // Tell the user once, when a sign-in that worked ends
+            markSignedOut(r.reason, root.wasSignedIn)
+            break
+        case "busy":
+            console.log("Claude Usage: another widget's usage run took too long, trying again later")
+            root.lastFetchTime = 0
+            break
+        case "unsafe":
+            console.log("Claude Usage: STOPPED polling, the /usage run was not free:", r.reason)
+            root.usageUnsafe = true
+            markSignedIn()
+            setUsageError(i18n.tr("Claude Code's /usage output changed. Update the widget."))
+            break
+        case "tooold":
+            console.log("Claude Usage: Claude Code gave no usage report:", r.reason)
+            markSignedIn()
+            setUsageError(i18n.tr("Claude Code is too old to report usage. Run claude update."))
+            break
+        case "notsubscription":
+            console.log("Claude Usage: Claude Code is not signed in with a Claude subscription:", r.account ? r.account.authMethod : "")
+            markSignedIn()
+            setUsageError(i18n.tr("Usage needs a Claude subscription sign-in in Claude Code"))
+            break
+        case "tokenerror":
+            console.log("Claude Usage: Claude Code could not fetch the usage (" + (r.reason || "authentication") + "), re-login needed")
+            markSignedIn()
+            root.hasTokenError = true
+            root.hasRateLimitError = false
+            root.hasNetworkError = false
+            root.errorMsg = ""
+            break
+        case "ratelimited":
+            markSignedIn()
+            root.hasNetworkError = false
+            root.rateLimitRetryMs = 0
+            root.rateLimitRetryCount++
+            console.log("Claude Usage: usage rate limited (retry #" + root.rateLimitRetryCount + ", waiting: " + root.rateLimitBackoffMs / 1000 + "s)")
+            root.hasRateLimitError = true
+            root.lastFetchTime = 0
+            root.errorMsg = ""
+            break
+        default: // network, unavailable
+            console.log("Claude Usage: no usage this time (" + r.state + (r.reason ? ", " + r.reason : "")
+                + ", exit " + r.exit + "), keeping cached data")
+            if (r.account && r.account.loggedIn) markSignedIn()
+            root.hasNetworkError = true
+            root.errorMsg = ""
+            root.lastFetchTime = 0
+            break
         }
     }
 
+    // An error that replaces the metrics (errorMsg), other states cleared
+    function setUsageError(msg) {
+        root.hasTokenError = false
+        root.hasRateLimitError = false
+        root.hasNetworkError = false
+        root.errorMsg = msg
+    }
+
+    // Custom endpoint: the old usage API shape, fetched with the API key
     function fetchUsageFromApi(force) {
         var now = Date.now()
         if (!force && root.lastFetchTime > 0 && (now - root.lastFetchTime) < root.minFetchIntervalMs) {
@@ -939,13 +944,6 @@ PlasmoidItem {
             return
         }
         root.lastFetchTime = now
-
-        if (!root.baseUrl) {
-            var script = Qt.resolvedUrl("../scripts/fetch_usage.sh").toString().replace("file://", "")
-            var proxyEnv = root.proxyUrl ? "env CLAUDE_USAGE_PROXY=" + shQuote(root.proxyUrl) + " " : ""
-            usageFetcher.connectSource(proxyEnv + "sh '" + script + "' " + credentialsFileExpr())
-            return
-        }
 
         var url = root.baseUrl + "/api/oauth/usage"
         var xhr = new XMLHttpRequest()
@@ -964,116 +962,79 @@ PlasmoidItem {
         xhr.send()
     }
 
+    // The normalised usage (usageparse.js) of either source
+    function applyUsage(u) {
+        root.sessionUsagePercent = u.session
+        root.weeklyUsagePercent = u.weekly
+        root.sessionIdle = !u.sessionKnown
+        root.sessionActive = u.sessionActive
+        root.weeklyActive = u.weeklyActive
+        root.sessionSeverity = u.sessionSeverity
+        root.weeklySeverity = u.weeklySeverity
+        root.modelLimits = u.modelLimits
+        root.modelUsage = sortModels(u.modelUsage.map(function(m) {
+            return { key: m.key, name: modelDisplayName(m.key), percent: m.percent }
+        }), "key")
+        root.hasSonnetData = u.hasSonnet
+        root.hasOpusData = u.hasOpus
+        root.sonnetWeeklyPercent = u.sonnet
+        root.opusWeeklyPercent = u.opus
+
+        // Extra usage (paid overage budget)
+        root.extraEnabled = u.extra.enabled
+        root.extraUnlimited = u.extra.unlimited
+        root.extraUsedCents = u.extra.usedCents
+        root.extraLimitCents = u.extra.limitCents
+        root.extraCurrency = u.extra.currency
+        root.extraDecimals = u.extra.decimals
+        root.extraDisabledReason = u.extra.disabledReason
+
+        // A missing window has no reset: no countdown and no time marker
+        if (u.sessionResetsAt > 0) {
+            root.sessionResetTime = new Date(u.sessionResetsAt)
+            root.sessionReset = Qt.formatTime(root.sessionResetTime, "hh:mm")
+        } else if (!u.sessionKnown) {
+            root.sessionResetTime = null
+            root.sessionReset = ""
+        }
+        if (u.weeklyResetsAt > 0) {
+            root.weeklyResetTime = new Date(u.weeklyResetsAt)
+            root.weeklyReset = Qt.formatDateTime(root.weeklyResetTime, "MMM d, hh:mm")
+        } else if (!u.weeklyKnown) {
+            // No weekly row (e.g. limits: []): no stale reset from before
+            root.weeklyResetTime = null
+            root.weeklyReset = ""
+        }
+
+        root.lastUpdate = Qt.formatTime(new Date(), "hh:mm:ss")
+        root.lastSuccessTime = Date.now()
+        root.isStale = false
+        root.errorMsg = ""
+        root.hasTokenError = false
+        root.hasRateLimitError = false
+        root.hasNetworkError = false
+        root.rateLimitRetryCount = 0
+        root.rateLimitRetryMs = 0
+
+        // Trend history
+        var samples = root.usageSamples.slice()
+        var nowTs = Date.now()
+        if (samples.length === 0 || nowTs - samples[samples.length - 1].t >= 900000) {
+            samples.push({ t: nowTs, session: root.sessionUsagePercent, weekly: root.weeklyUsagePercent })
+        }
+        root.usageSamples = samples.filter(function(s) { return nowTs - s.t < 604800000 })
+
+        root.nowTick = Date.now()
+        checkAlerts()
+        saveCache()
+    }
+
     function handleUsageResponse(status, responseText, retryAfterSec) {
         root.isLoading = false
 
         if (status === 200) {
             try {
-                var data = JSON.parse(responseText)
-
-                var fiveHour = data.five_hour || {}
-                var sevenDay = data.seven_day || {}
-
-                root.sessionUsagePercent = fiveHour.utilization || 0
-                root.weeklyUsagePercent = sevenDay.utilization || 0
-
-                // Model breakdown from limits array (newer API)
-                var limits = []
-                root.sessionActive = false
-                root.weeklyActive = false
-                root.sessionSeverity = ""
-                root.weeklySeverity = ""
-                if (data.limits && data.limits.length > 0) {
-                    for (var i = 0; i < data.limits.length; i++) {
-                        var entry = data.limits[i]
-                        if (entry.kind === "session") {
-                            root.sessionActive = !!entry.is_active
-                            root.sessionSeverity = entry.severity || ""
-                            continue
-                        }
-                        if (entry.kind === "weekly_all") {
-                            root.weeklyActive = !!entry.is_active
-                            root.weeklySeverity = entry.severity || ""
-                            continue
-                        }
-                        var scope = entry.scope || {}
-                        var label = (scope.model && scope.model.display_name) || scope.surface || entry.kind
-                        limits.push({ label: label, percent: entry.percent || 0, isActive: !!entry.is_active,
-                                      resetsAt: entry.resets_at ? new Date(entry.resets_at).getTime() : 0,
-                                      severity: entry.severity || "" })
-                    }
-                } else {
-                    if (data.seven_day_sonnet) limits.push({ label: "Sonnet", percent: data.seven_day_sonnet.utilization || 0 })
-                    if (data.seven_day_opus) limits.push({ label: "Opus", percent: data.seven_day_opus.utilization || 0 })
-                }
-                root.modelLimits = limits
-
-                // Model breakdown from seven_day_* keys (for card view)
-                var nonModelKeys = ["oauth_apps", "cowork", "omelette"]
-                var models = []
-                for (var key in data) {
-                    var m = key.match(/^seven_day_(.+)$/)
-                    if (m && nonModelKeys.indexOf(m[1]) !== -1) continue
-                    // Only real limits carry a numeric utilization; e.g.
-                    // seven_day_breakdown is a per-surface summary object.
-                    if (m && data[key] && typeof data[key].utilization === "number") {
-                        models.push({
-                            key: m[1],
-                            name: modelDisplayName(m[1]),
-                            percent: data[key].utilization || 0
-                        })
-                    }
-                }
-                root.modelUsage = sortModels(models, "key")
-
-                root.hasSonnetData = !!data.seven_day_sonnet
-                root.hasOpusData = !!data.seven_day_opus
-                root.sonnetWeeklyPercent = root.hasSonnetData ? (data.seven_day_sonnet.utilization || 0) : 0
-                root.opusWeeklyPercent = root.hasOpusData ? (data.seven_day_opus.utilization || 0) : 0
-
-                // Extra usage (paid overage budget)
-                var extra = data.extra_usage || {}
-                root.extraEnabled = !!extra.is_enabled && (extra.monthly_limit || 0) > 0
-                root.extraUsedCents = extra.used_credits || 0
-                root.extraLimitCents = extra.monthly_limit || 0
-                root.extraCurrency = extra.currency || "USD"
-                // The API sends null for every extra_usage field when extra usage is off;
-                // null into an int property throws and the whole response is lost.
-                root.extraDecimals = typeof extra.decimal_places === "number" ? extra.decimal_places : 2
-                root.extraDisabledReason = (!extra.is_enabled && !extra.user_disabled && extra.disabled_reason) || ""
-
-                if (fiveHour.resets_at) {
-                    root.sessionResetTime = new Date(fiveHour.resets_at)
-                    root.sessionReset = Qt.formatTime(root.sessionResetTime, "hh:mm")
-                }
-                if (sevenDay.resets_at) {
-                    root.weeklyResetTime = new Date(sevenDay.resets_at)
-                    root.weeklyReset = Qt.formatDateTime(root.weeklyResetTime, "MMM d, hh:mm")
-                }
-
-                root.lastUpdate = Qt.formatTime(new Date(), "hh:mm:ss")
-                root.lastSuccessTime = Date.now()
-                root.isStale = false
-                root.errorMsg = ""
-                root.hasTokenError = false
-                root.hasRateLimitError = false
-                root.hasNetworkError = false
-                root.rateLimitRetryCount = 0
-                root.rateLimitRetryMs = 0
-                root.autoRefreshAttempted = false
-
-                // Trend history
-                var samples = root.usageSamples.slice()
-                var nowTs = Date.now()
-                if (samples.length === 0 || nowTs - samples[samples.length - 1].t >= 900000) {
-                    samples.push({ t: nowTs, session: root.sessionUsagePercent, weekly: root.weeklyUsagePercent })
-                }
-                root.usageSamples = samples.filter(function(s) { return nowTs - s.t < 604800000 })
-
-                root.nowTick = Date.now()
-                checkAlerts()
-                saveCache()
-
+                applyUsage(UsageParse.parseOauthUsage(JSON.parse(responseText)))
                 console.log("Claude Usage: API success - session:", root.sessionUsagePercent, "weekly:", root.weeklyUsagePercent)
             } catch (e) {
                 console.log("Claude Usage: JSON parse error:", e)
@@ -1081,30 +1042,18 @@ PlasmoidItem {
             }
         } else if (status === 401) {
             root.hasNetworkError = false
-            if (root.baseUrl) {
-                root.errorMsg = i18n.tr("Invalid API key")
-                console.log("Claude Usage: 401 Unauthorized - invalid API key")
-            } else if (Plasmoid.configuration.autoRefreshSession && !root.autoRefreshAttempted) {
-                console.log("Claude Usage: 401 Unauthorized, attempting silent session refresh")
-                startSilentRefresh()
-            } else {
-                console.log("Claude Usage: 401 Unauthorized - token expired")
-                root.hasTokenError = true
-                root.hasRateLimitError = false
-                root.errorMsg = ""
-            }
+            root.errorMsg = i18n.tr("Invalid API key")
+            console.log("Claude Usage: 401 Unauthorized - invalid API key")
         } else if (status === 403) {
             root.hasNetworkError = false
-            console.log("Claude Usage: 403 Permission error - token lacks required scope (re-login needed)")
+            console.log("Claude Usage: 403 Permission error")
             root.hasTokenError = true
             root.hasRateLimitError = false
             root.rateLimitRetryCount = 0
             root.errorMsg = ""
         } else if (status === 404) {
             root.hasNetworkError = false
-            root.errorMsg = root.baseUrl
-                ? i18n.tr("Endpoint not found")
-                : i18n.tr("API error") + " (404)"
+            root.errorMsg = i18n.tr("Endpoint not found")
             console.log("Claude Usage: 404 Not Found")
         } else if (status === 429) {
             root.hasNetworkError = false
@@ -1127,6 +1076,7 @@ PlasmoidItem {
         }
     }
 
+    // The Refresh button: a fresh run, also after the fail-safe stopped polling
     function refresh() {
         root.hasTokenError = false
         root.hasRateLimitError = false
@@ -1134,8 +1084,7 @@ PlasmoidItem {
         root.rateLimitRetryCount = 0
         root.rateLimitRetryMs = 0
         root.lastFetchTime = 0
-        root.autoRefreshAttempted = false
-        loadCredentials()
+        loadUsage(true)
     }
 
     // Compact representation (panel)
@@ -1320,8 +1269,9 @@ PlasmoidItem {
                     }
 
                     PlasmaComponents.Label {
-                        visible: root.sessionReset !== ""
-                        text: i18n.tr("Resets at:") + " " + root.sessionReset + (root.sessionResetTime ? " (" + formatTimeRemaining(root.sessionResetTime) + ")" : "")
+                        visible: root.sessionReset !== "" || root.sessionIdle
+                        text: root.sessionReset === "" ? i18n.tr("Not started")
+                            : i18n.tr("Resets at:") + " " + root.sessionReset + (root.sessionResetTime ? " (" + formatTimeRemaining(root.sessionResetTime) + ")" : "")
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         color: Kirigami.Theme.disabledTextColor
                     }
@@ -1541,11 +1491,12 @@ PlasmoidItem {
                 RowLayout {
                     Layout.fillWidth: true
                     PlasmaComponents.Label {
-                        text: root.formatMoney(root.extraUsedCents) + " / " + root.formatMoney(root.extraLimitCents) + " " + i18n.tr("spent")
+                        text: root.formatMoney(root.extraUsedCents) + " / " + root.extraLimitText + " " + i18n.tr("spent")
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                     }
                     Item { Layout.fillWidth: true }
                     PlasmaComponents.Label {
+                        visible: !root.extraUnlimited
                         text: Math.round(root.extraPercent) + "%"
                         font.bold: true
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
@@ -1554,6 +1505,7 @@ PlasmoidItem {
                 }
 
                 Rectangle {
+                    visible: !root.extraUnlimited
                     Layout.fillWidth: true
                     height: Math.round(8 * root.metricsScale)
                     radius: height * 3 / 8
@@ -1769,18 +1721,18 @@ PlasmoidItem {
                             }
                             PlasmaComponents.Label {
                                 Layout.fillWidth: true
+                                visible: text !== ""
                                 text: root.baseUrl
                                     ? i18n.tr("Check base URL and API key in widget settings")
                                     : (root.signedOut
                                         ? root.signInHint
-                                        : i18n.tr("Will retry automatically"))
+                                        : (root.usageUnsafe ? "" : i18n.tr("Will retry automatically")))
                                 font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                                 color: Kirigami.Theme.negativeTextColor
                                 wrapMode: Text.WordWrap
                             }
                             PlasmaComponents.Button {
-                                // claude can't be pointed at a standalone credentials file
-                                visible: root.signedOut && !root.baseUrl && !root.standaloneCredsFile && !root.claudeCliMissing
+                                visible: root.signedOut && !root.baseUrl && !root.claudeCliMissing
                                 text: i18n.tr("Sign in")
                                 icon.name: "utilities-terminal"
                                 onClicked: root.launchInTerminal("claude auth login")
@@ -2016,24 +1968,40 @@ PlasmoidItem {
     Timer {
         id: rateLimitRetryTimer
         interval: root.rateLimitBackoffMs
-        running: root.hasRateLimitError
+        running: root.hasRateLimitError && !root.usageUnsafe
         repeat: true
         onTriggered: {
             console.log("Claude Usage: Backoff retry, interval:", interval/1000, "s")
-            loadCredentials()
+            loadUsage(false)
         }
     }
 
+    // Custom endpoint: Retry-After, else 5, 10, 15 min. Claude Code's
+    // /usage: 15, 30, 60 min.
     readonly property int rateLimitBackoffMs: root.rateLimitRetryMs > 0
         ? root.rateLimitRetryMs + 10000
-        : Math.min((root.rateLimitRetryCount + 1) * 300000, 900000)
+        : (Plasmoid.configuration.baseUrl || "").trim() !== ""
+            ? Math.min((root.rateLimitRetryCount + 1) * 300000, 900000)
+            : [900000, 1800000, 3600000][Math.min(Math.max(root.rateLimitRetryCount - 1, 0), 2)]
+
+    // A /usage run starts Claude Code (several seconds of CPU), so it polls
+    // every 3 minutes at most; the custom endpoint keeps the 1 minute floor.
+    readonly property int refreshIntervalMinutes: Math.max(Plasmoid.configuration.refreshInterval || 5,
+        (Plasmoid.configuration.baseUrl || "").trim() !== "" ? 1 : 3)
+    // Idle rate: with no Claude Code process running (in any visibility
+    // mode) only other devices can change the usage, so Claude Code is run
+    // every 30 minutes at most. A process starting fetches at once, and
+    // Refresh always runs.
+    readonly property int idleIntervalMinutes: 30
+    readonly property int usageIntervalMs: ((Plasmoid.configuration.baseUrl || "").trim() !== "" || root.claudeProcessRunning
+        ? root.refreshIntervalMinutes : Math.max(root.refreshIntervalMinutes, root.idleIntervalMinutes)) * 60000
 
     Timer {
         id: refreshTimer
-        interval: Math.max(Plasmoid.configuration.refreshInterval || 5, 1) * 60000
-        running: !root.hasRateLimitError
+        interval: root.usageIntervalMs
+        running: !root.hasRateLimitError && !root.usageUnsafe
         repeat: true
-        onTriggered: loadCredentials()
+        onTriggered: loadUsage(false)
     }
 
     // Today's target: the weekly limit shared evenly over the workdays of the
@@ -2200,32 +2168,12 @@ PlasmoidItem {
     }
 
     function checkAlerts() {
-        checkFieldAlert("session", i18n.tr("Session (5hr)"), root.sessionUsagePercent, root.sessionTimePct, [50, 80, 95])
+        if (!root.sessionIdle)
+            checkFieldAlert("session", i18n.tr("Session (5hr)"), root.sessionUsagePercent, root.sessionTimePct, [50, 80, 95])
         checkFieldAlert("weekly", i18n.tr("Weekly (7day)"), root.weeklyUsagePercent, root.weeklyTimePct, [95])
-        if (root.extraEnabled) {
+        if (root.extraEnabled && root.extraLimitCents > 0) {
             checkFieldAlert("extra", i18n.tr("Extra Usage"), root.extraPercent, -1, [50, 80, 95])
         }
-    }
-
-    function updatePlanName() {
-        if (root.baseUrl) return
-        var planMap = {
-            "default_claude_pro": "Pro",
-            "default_claude_max_5x": "Max 5x",
-            "default_claude_max_20x": "Max 20x"
-        }
-        var tier = root.accountTier || root.credsTier
-        if (planMap[tier]) {
-            root.planName = planMap[tier]
-        } else if (root.credsSub) {
-            root.planName = root.credsSub.charAt(0).toUpperCase() + root.credsSub.slice(1)
-        } else if (tier) {
-            root.planName = tier.replace(/^default_/, "").replace(/_/g, " ")
-                .replace(/\b\w/g, function(c) { return c.toUpperCase() })
-        } else {
-            root.planName = ""
-        }
-        console.log("Claude Usage: plan resolved:", root.planName, "(tier:", tier + ", sub:", root.credsSub + ")")
     }
 
     function modelRank(id) {
@@ -2305,7 +2253,7 @@ PlasmoidItem {
             ? ["curl -sS" + curlProxyArg() + " --max-time 10 https://status.claude.com/api/v2/summary.json 2>/dev/null"] : []
 
         // Only the service* properties change here. Nothing connectedSources
-        // depends on may change inside the handler (see tokenWatcher).
+        // depends on may change inside the handler (see authWatcher).
         onNewData: function(sourceName, data) {
             var stdout = (data["stdout"] || "").trim()
             if (stdout === "") return
@@ -2519,10 +2467,9 @@ PlasmoidItem {
         iconInstaller.connectSource("bash -c 'ICON_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps && mkdir -p $ICON_DIR && cp \"" + iconSource + "\" $ICON_DIR/claude-usage-widget.svg && chmod 644 $ICON_DIR/claude-usage-widget.svg 2>/dev/null'")
         loadCache()
         versionReader.connectSource("claude --version 2>/dev/null")
-        emailReader.connectSource(readAccountCmd())
         if (Plasmoid.configuration.enableUpdateCheck !== false) checkForUpdate()
         refreshTokenStats()
-        loadCredentials()
+        loadUsage(false)
         updateProcessVisibility()
     }
 

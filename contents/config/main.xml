@@ -11,7 +11,7 @@
             <default>system</default>
         </entry>
         <entry name="refreshInterval" type="Int">
-            <label>Refresh interval in minutes</label>
+            <label>Refresh interval in minutes (at least 3 when the usage comes from Claude Code)</label>
             <default>5</default>
         </entry>
         <entry name="panelLayout" type="String">
@@ -123,15 +123,15 @@
             <default></default>
         </entry>
         <entry name="proxyUrl" type="String">
-            <label>Proxy for the widget's own network requests, e.g. socks5h://127.0.0.1:1080 (empty = direct)</label>
+            <label>Proxy for the widget's own network requests, e.g. http://proxy:8080 (empty = direct). Claude Code's usage run only takes an http(s) proxy; SOCKS applies to the curl requests only</label>
             <default></default>
         </entry>
         <entry name="credentialsPath" type="String">
-            <label>Path to .credentials.json or the folder containing it (empty = $CLAUDE_CONFIG_DIR, else ~/.claude)</label>
+            <label>Claude config folder handed to Claude Code as CLAUDE_CONFIG_DIR (empty = $CLAUDE_CONFIG_DIR, else ~/.claude). A trailing .credentials.json is ignored; the widget never reads it</label>
             <default></default>
         </entry>
         <entry name="baseUrl" type="String">
-            <label>Custom API base URL (leave empty to use ~/.claude/.credentials.json)</label>
+            <label>Custom usage endpoint base URL, used with an API key (leave empty to get usage from Claude Code)</label>
             <default></default>
         </entry>
         <entry name="apiKey" type="String">
@@ -149,10 +149,6 @@
         <entry name="useTimeAwareColors" type="Bool">
             <label>Use time-proportional color thresholds instead of fixed 50/80/100%</label>
             <default>true</default>
-        </entry>
-        <entry name="autoRefreshSession" type="Bool">
-            <label>Silently refresh expired session token in background</label>
-            <default>false</default>
         </entry>
         <entry name="backgroundOpacity" type="Double">
             <label>Background opacity (0.0 = transparent, 1.0 = opaque)</label>

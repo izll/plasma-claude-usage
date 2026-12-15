@@ -205,8 +205,9 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
-                        visible: root.sessionResetTime !== null && root.formatTimeRemaining(root.sessionResetTime) !== ""
-                        text: i18n.tr("resets in") + " " + root.formatTimeRemaining(root.sessionResetTime)
+                        visible: root.sessionIdle || (root.sessionResetTime !== null && root.formatTimeRemaining(root.sessionResetTime) !== "")
+                        text: root.sessionResetTime === null ? i18n.tr("Not started")
+                            : i18n.tr("resets in") + " " + root.formatTimeRemaining(root.sessionResetTime)
                         font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         opacity: 0.65; elide: Text.ElideRight
                     }
@@ -358,11 +359,12 @@ Item {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    PlasmaComponents.Label { text: root.formatMoney(root.extraUsedCents) + " / " + root.formatMoney(root.extraLimitCents) + " " + i18n.tr("spent") }
+                    PlasmaComponents.Label { text: root.formatMoney(root.extraUsedCents) + " / " + root.extraLimitText + " " + i18n.tr("spent") }
                     Item { Layout.fillWidth: true }
-                    PlasmaComponents.Label { text: Math.round(root.extraPercent) + "%"; font.bold: true; color: root.getUsageColor(root.extraPercent) }
+                    PlasmaComponents.Label { visible: !root.extraUnlimited; text: Math.round(root.extraPercent) + "%"; font.bold: true; color: root.getUsageColor(root.extraPercent) }
                 }
                 Rectangle {
+                    visible: !root.extraUnlimited
                     Layout.fillWidth: true; Layout.preferredHeight: full.barHeight; radius: full.barHeight / 2
                     color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
                     Rectangle {
@@ -653,18 +655,18 @@ Item {
                         }
                         PlasmaComponents.Label {
                             Layout.fillWidth: true
+                            visible: text !== ""
                             text: root.baseUrl
                                 ? i18n.tr("Check base URL and API key in widget settings")
                                 : (root.signedOut
                                     ? root.signInHint
-                                    : i18n.tr("Will retry automatically"))
+                                    : (root.usageUnsafe ? "" : i18n.tr("Will retry automatically")))
                             font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             color: Kirigami.Theme.negativeTextColor
                             wrapMode: Text.WordWrap
                         }
                         PlasmaComponents.Button {
-                            // claude can't be pointed at a standalone credentials file
-                            visible: root.signedOut && !root.baseUrl && !root.standaloneCredsFile && !root.claudeCliMissing
+                            visible: root.signedOut && !root.baseUrl && !root.claudeCliMissing
                             text: i18n.tr("Sign in")
                             icon.name: "utilities-terminal"
                             onClicked: root.launchInTerminal("claude auth login")
