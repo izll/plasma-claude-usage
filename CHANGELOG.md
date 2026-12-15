@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Localised extra usage disabled reasons**: translates known `disabled_reason` codes (`out_of_credits`, `spend_limit_reached`, `billing_disabled`) in all 15 languages, falling back to replacing underscores with spaces for unknown codes.
+
 ## [3.0.0] - 2026-12-15
 
 ### Changed
