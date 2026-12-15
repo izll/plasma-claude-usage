@@ -17,14 +17,25 @@ RowLayout {
     property color barColor: Kirigami.Theme.positiveTextColor
     property int barHeight: 6
     property string note: ""  // optional small text after the percent, e.g. a reset countdown
+    property bool active: false  // whether this limit currently binds
 
     spacing: Kirigami.Units.smallSpacing
     Layout.fillWidth: true
 
-    PlasmaComponents.Label {
-        text: row.label
+    RowLayout {
         Layout.preferredWidth: Kirigami.Units.gridUnit * 3.5
-        elide: Text.ElideRight
+        spacing: Kirigami.Units.smallSpacing / 2
+
+        PlasmaComponents.Label {
+            text: row.label
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            elide: Text.ElideRight
+        }
+
+        ActiveLimitDot {
+            visible: row.active
+        }
     }
 
     Rectangle {
