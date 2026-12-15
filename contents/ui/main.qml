@@ -2124,11 +2124,13 @@ PlasmoidItem {
         return [Kirigami.Theme.positiveTextColor, Kirigami.Theme.neutralTextColor, Kirigami.Theme.negativeTextColor][level]
     }
 
-    // Only "normal" has been observed so far; "warning" maps to warn, and any
-    // other non-normal value is treated as critical.
+    // Whitelist known severities so unknown benign values (e.g. "info", "ok")
+    // do not turn rings red; local thresholds still apply.
     function severityLevel(severity) {
-        if (!severity || severity === "normal") return 0
-        return severity === "warning" ? 1 : 2
+        var s = String(severity || "").toLowerCase()
+        if (s === "warning") return 1
+        if (s === "critical" || s === "exceeded") return 2
+        return 0
     }
 
     // Amounts come in minor units (cents) of the account's own currency
