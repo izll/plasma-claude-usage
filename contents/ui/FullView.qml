@@ -196,10 +196,14 @@ Item {
                         markerRel: root.useTimeAware && root.sessionTimePct >= 0 ? root.shownTime(root.sessionTimePct) / 100 : -1
                         lineWidth: full.ringLineWidth; showPercentSign: true; fontScale: 0.22
                     }
-                    PlasmaComponents.Label {
+                    RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        text: i18n.tr("Session (5hr)") + (root.sessionActive ? " ●" : "")
-                        font.bold: true; font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        spacing: Kirigami.Units.smallSpacing
+                        PlasmaComponents.Label {
+                            text: i18n.tr("Session (5hr)")
+                            font.bold: true; font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        }
+                        ActiveLimitDot { visible: root.sessionActive }
                     }
                     PlasmaComponents.Label {
                         Layout.alignment: Qt.AlignHCenter
@@ -235,10 +239,14 @@ Item {
                         markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.shownTime(root.weeklyTimePct) / 100 : -1
                         lineWidth: full.ringLineWidth; showPercentSign: true; fontScale: 0.22
                     }
-                    PlasmaComponents.Label {
+                    RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        text: i18n.tr("Weekly (7day)") + (root.weeklyActive ? " ●" : "")
-                        font.bold: true; font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        spacing: Kirigami.Units.smallSpacing
+                        PlasmaComponents.Label {
+                            text: i18n.tr("Weekly (7day)")
+                            font.bold: true; font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        }
+                        ActiveLimitDot { visible: root.weeklyActive }
                     }
                     PlasmaComponents.Label {
                         Layout.alignment: Qt.AlignHCenter
@@ -317,7 +325,8 @@ Item {
                     model: root.modelUsage.length > 0 ? root.modelUsage : root.modelLimits
                     delegate: ModelRow {
                         required property var modelData
-                        label: root.modelUsage.length > 0 ? modelData.name : modelData.label + (modelData.isActive ? " ●" : "")
+                        label: root.modelUsage.length > 0 ? modelData.name : modelData.label
+                        active: root.modelUsage.length === 0 && !!modelData.isActive
                         note: root.modelUsage.length > 0 ? "" : root.limitResetNote(modelData)
                         percent: root.shown(modelData.percent)
                         barColor: (root.modelUsage.length > 0 && modelData.key === "fable")

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Active limit indicator**: draws the active limit dot in the theme accent colour with a "Limit that applies now" tooltip (all 15 languages) so it is visually distinct from the service-status dot, and places it outside the elided model name in the card popup so long names do not clip the dot.
+
 ## [3.0.0] - 2026-12-15
 
 ### Changed
