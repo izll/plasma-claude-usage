@@ -1529,7 +1529,7 @@ PlasmoidItem {
 
                 PlasmaComponents.Label {
                     visible: !root.extraEnabled && root.extraDisabledReason !== ""
-                    text: i18n.tr("Disabled:") + " " + root.extraDisabledReason.replace(/_/g, " ")
+                    text: i18n.tr("Disabled:") + " " + root.formatDisabledReason(root.extraDisabledReason)
                     font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                     color: Kirigami.Theme.negativeTextColor
                 }
@@ -2144,6 +2144,15 @@ PlasmoidItem {
     function formatMoney(minor) {
         var value = (minor / Math.pow(10, root.extraDecimals)).toFixed(root.extraDecimals)
         return root.extraCurrency === "USD" ? "$" + value : value + " " + root.extraCurrency
+    }
+
+    function formatDisabledReason(reason) {
+        var map = {
+            "out_of_credits": i18n.tr("Out of credits"),
+            "spend_limit_reached": i18n.tr("Spend limit reached"),
+            "billing_disabled": i18n.tr("Billing disabled")
+        }
+        return map[reason] || String(reason || "").replace(/_/g, " ")
     }
 
     function checkFieldAlert(field, label, percent, timePct, thresholds) {

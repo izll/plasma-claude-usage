@@ -374,7 +374,7 @@ Item {
                 }
                 PlasmaComponents.Label {
                     visible: !root.extraEnabled && root.extraDisabledReason !== ""
-                    text: i18n.tr("Disabled:") + " " + root.extraDisabledReason.replace(/_/g, " ")
+                    text: i18n.tr("Disabled:") + " " + root.formatDisabledReason(root.extraDisabledReason)
                     font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                     color: Kirigami.Theme.negativeTextColor
                 }
