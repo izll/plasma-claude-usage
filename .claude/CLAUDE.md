@@ -20,13 +20,14 @@ The widget is **pure QML** plus one shell script:
 - `contents/ui/main.qml` - Widget logic: runner wiring, states, cache, timers, notifications
 - `contents/ui/usageparse.js` - Parses the runner output, the usage report and the custom endpoint's response
 - `contents/scripts/usage_report.sh` - Runs `claude auth status` and `claude -p "/usage"`
+- `contents/scripts/scan_tokens.sh` - Tokens per model per hour from `projects/**/*.jsonl` (under nice/ionice, on the 15-minute token-stats timer)
 - `contents/ui/CompactView.qml` - Panel (ring / text / bar / segments)
 - `contents/ui/FullView.qml` - Card popup (the classic popup is in `main.qml`)
 - `contents/ui/config*.qml` - Settings tabs (General, Panel, Popup, Account); `contents/config/config.qml` lists them
 - `contents/ui/CacheStore.qml` - Usage cache in LocalStorage
 - `contents/ui/Translations.qml` - All UI strings, 15 languages
 - `contents/icons/claude.svg` - Claude logo (orange #D97757)
-- `tests/` - `parse_test.qml`, `runner_test.sh` (with `fake-claude.sh`)
+- `tests/` - `parse_test.qml`, `runner_test.sh` (with `fake-claude.sh`), `scan_tokens_test.sh`
 - `metadata.json` - Plasma widget metadata
 - `install.sh` - Installation script
 
@@ -81,6 +82,7 @@ From `claude auth status --json` `planTier`:
 
 1. Parser: `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qml tests/parse_test.qml`
 2. Runner: `sh tests/runner_test.sh`
+   Token scan: `sh tests/scan_tokens_test.sh`
 3. Install: `./install.sh`
 4. Restart Plasma: `kquitapp6 plasmashell && kstart plasmashell`
 5. Check logs: `journalctl --user -f | grep -i claude`

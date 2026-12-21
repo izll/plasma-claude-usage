@@ -11,9 +11,9 @@ A KDE Plasma 6 widget that displays your Claude Code usage statistics in the tas
 - **Panel Customization**: Metrics size (100–300%), ring center (percent, Claude logo, or logo + percent) with adjustable logo size, 5h/7d window labels, panel margin and icon size
 - **Show Remaining**: Optionally show how much of each limit is left instead of how much is used
 - **Daily Target**: Optional "Today" meter for spreading the weekly limit over your workdays (Mon–Fri, Sun–Thu or every day): it starts at 0% each day and reaches 100% when weekly usage reaches an even share of the weekly limit up to the end of today (e.g. 40% on the second of five workdays)
-- **Time-Proportional Coloring**: Colors based on elapsed time vs usage ratio (configurable, can switch to fixed 50/80/100% thresholds), plus a dashed even-pace line in the 7-day trend
+- **Time-Proportional Coloring**: Colors based on elapsed time vs usage ratio (configurable, can switch to fixed 50/80/100% thresholds), plus a dashed even-pace line in the 7-day trend. A model limit with its own window is coloured against that window
 - **Card Popup**: Modern card-based popup with configurable card order and visibility (via settings)
-  - Account info, session & weekly usage rings, per-model breakdown (with the limit that applies now marked ● and a model's own reset time when it differs), extra usage (in your account's currency, "Unlimited" without a monthly cap), token stats, trend chart, installations, quick links
+  - Account info, session & weekly usage rings, per-model breakdown (the limit that applies now marked with an accent dot, and a model's own reset time when it differs), a tokens-by-model pie chart from your local Claude Code sessions, extra usage (in your account's currency, "Unlimited" without a monthly cap), token stats, trend chart, installations, quick links
 - **Classic Popup**: Traditional layout with progress bars (switchable in settings)
 - **Desktop Notifications**: Alerts when usage crosses thresholds (50/80/95% session, 95% weekly, quota reset)
 - **Update Checker**: Orange dot on panel icon when a new Claude Code version is available
@@ -31,7 +31,7 @@ A KDE Plasma 6 widget that displays your Claude Code usage statistics in the tas
 - **Multiple Accounts**: Point a widget at another Claude config folder
 - **Configurable Background Opacity**: Adjustable transparency for desktop placement
 - **15 Languages**: EN, HU, DE, FR, ES, IT, PT, RU, PL, NL, TR, JA, KO, ZH-CN, ZH-TW
-- **No Dependencies**: Pure QML and a small shell script, no Python required
+- **No Dependencies**: Pure QML and two small shell scripts, no Python required
 
 ## Requirements
 
@@ -92,7 +92,7 @@ Because plasmashell does not inherit your shell environment, `$CLAUDE_CONFIG_DIR
 
 A leading `~` is expanded; `$VARIABLES` inside the value are not. A value from an older version that ends in `/.credentials.json` is read as its folder; the widget does not open that file.
 
-The folder is passed as `CLAUDE_CONFIG_DIR` to every `claude` process the widget starts (the usage run, `claude auth status`, the **Open Claude** and **Sign in** buttons) and used for the `projects/` scan behind today's token stats, so pointing the widget at a second account moves the whole popup to that account.
+The folder is passed as `CLAUDE_CONFIG_DIR` to every `claude` process the widget starts (the usage run, `claude auth status`, the **Open Claude** and **Sign in** buttons) and used for the `projects/` scan behind today's token stats and the tokens-by-model pie, so pointing the widget at a second account moves the whole popup to that account.
 
 Leave the field empty to go back to the default behaviour.
 
@@ -223,7 +223,8 @@ claude-usage-widget/
 │   │   ├── config.qml         # Settings tabs
 │   │   └── main.xml           # Configuration schema
 │   ├── scripts/
-│   │   └── usage_report.sh    # Runs claude auth status and claude -p "/usage"
+│   │   ├── usage_report.sh    # Runs claude auth status and claude -p "/usage"
+│   │   └── scan_tokens.sh     # Tokens per model per hour from local transcripts
 │   ├── ui/
 │   │   ├── main.qml           # Core logic, data, runner wiring
 │   │   ├── usageparse.js      # Parses the usage report and the runner output
@@ -235,6 +236,8 @@ claude-usage-widget/
 │   │   ├── ServiceStatusCard.qml # status.claude.com problem card
 │   │   ├── ServiceStatusDot.qml  # status dot in the popup header
 │   │   ├── ModelRow.qml       # Model breakdown row component
+│   │   ├── ActiveLimitDot.qml # Accent dot for the limit that applies now
+│   │   ├── TokenPie.qml       # Tokens-by-model pie chart
 │   │   ├── TrendChart.qml     # 7-day trend chart component
 │   │   ├── configGeneral.qml  # Settings: General tab
 │   │   ├── configPanel.qml    # Settings: Panel tab
@@ -248,6 +251,7 @@ claude-usage-widget/
 │   ├── parse_test.qml         # usageparse.js tests (offscreen qml)
 │   ├── fixtures.js            # Sanitised report shapes for parse_test.qml
 │   ├── runner_test.sh         # usage_report.sh tests
+│   ├── scan_tokens_test.sh    # scan_tokens.sh tests
 │   └── fake-claude.sh         # claude stand-in for runner_test.sh
 └── screenshots/               # Preview images
 ```
