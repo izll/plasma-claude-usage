@@ -65,7 +65,7 @@ Item {
         eq("live weekly reset", u.weeklyResetsAt, Date.parse("2026-12-15T16:00:00.011Z"))
         eq("live no session", [u.session, u.sessionKnown, u.sessionResetsAt, u.sessionActive, u.sessionSeverity], [0, false, 0, false, ""])
         eq("live models", u.modelLimits, [{ label: "Fable", percent: 6, isActive: false,
-                                            resetsAt: Date.parse("2026-12-15T16:00:00.011Z"), severity: "normal", scope: "model" }])
+                                            resetsAt: Date.parse("2026-12-15T16:00:00.011Z"), severity: "normal", scope: "model", group: "weekly" }])
         eq("live modelUsage", u.modelUsage, [])
         eq("live families", [u.hasSonnet, u.hasOpus], [false, false])
         eq("live extra", u.extra, { enabled: false, unlimited: false, usedCents: 0, limitCents: 0,

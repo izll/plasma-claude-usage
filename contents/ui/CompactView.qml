@@ -202,6 +202,8 @@ Item {
         Repeater {
             model: root.modelLimits
             delegate: Row {
+                id: modelTextRow
+                readonly property real limitTimePct: root.modelTimePct(modelData)
                 visible: root.showUsageStats && root.effectivePanelStyle === "text" && root.isModelShownInPanel(modelData.label) && root.metricsVisible
                 spacing: Kirigami.Units.smallSpacing
 
@@ -214,7 +216,7 @@ Item {
 
                 Rectangle {
                     width: compact.dotSize; height: compact.dotSize; radius: compact.dotSize / 2
-                    color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
+                    color: root.getUsageColor(modelData.percent, root.useTimeAware ? modelTextRow.limitTimePct : undefined, modelData.severity)
                     opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -223,7 +225,7 @@ Item {
                     text: Math.round(root.shown(modelData.percent)) + "%"
                     font.pixelSize: compact.textFontSize
                     font.bold: true
-                    color: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct, modelData.severity) : Kirigami.Theme.textColor
+                    color: root.useTimeAware ? root.getUsageColor(modelData.percent, modelTextRow.limitTimePct, modelData.severity) : Kirigami.Theme.textColor
                     opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 }
             }
@@ -360,6 +362,8 @@ Item {
         Repeater {
             model: root.modelLimits
             delegate: Item {
+                id: modelBarItem
+                readonly property real limitTimePct: root.modelTimePct(modelData)
                 visible: root.showUsageStats && root.effectivePanelStyle === "bar" && root.isModelShownInPanel(modelData.label) && root.metricsVisible
                 Layout.preferredWidth: compact.barWidth
                 Layout.preferredHeight: root.isVerticalLayout ? compact.barHeight : parent.height
@@ -379,15 +383,15 @@ Item {
                         anchors.margins: 1
                         height: Math.max((parent.height - 2) * Math.min(root.shown(modelData.percent) / 100, 1), 1)
                         radius: 2
-                        color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
+                        color: root.getUsageColor(modelData.percent, root.useTimeAware ? modelBarItem.limitTimePct : undefined, modelData.severity)
                     }
 
                     Rectangle {
-                        visible: root.useTimeAware && root.weeklyTimePct >= 0
+                        visible: root.useTimeAware && modelBarItem.limitTimePct >= 0
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.margins: 1
-                        y: parent.height - 1 - (parent.height - 2) * Math.min(Math.max(root.shownTime(root.weeklyTimePct), 0), 100) / 100
+                        y: parent.height - 1 - (parent.height - 2) * Math.min(Math.max(root.shownTime(modelBarItem.limitTimePct), 0), 100) / 100
                         height: 2
                         color: Kirigami.Theme.textColor
                         opacity: 0.6
@@ -485,14 +489,16 @@ Item {
         Repeater {
             model: root.modelLimits
             delegate: SegmentMeter {
+                id: modelSegMeter
+                readonly property real limitTimePct: root.modelTimePct(modelData)
                 visible: root.showUsageStats && root.effectivePanelStyle === "segments" && root.isModelShownInPanel(modelData.label) && root.metricsVisible
                 Layout.leftMargin: !root.isVerticalLayout && (Plasmoid.configuration.showSession !== false
                     || Plasmoid.configuration.showWeekly !== false || compact.modelShownBefore(index))
                     ? Kirigami.Units.smallSpacing : 0
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 percent: root.shown(modelData.percent)
-                litColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
-                numberColor: root.useTimeAware ? root.getUsageColor(modelData.percent, root.weeklyTimePct, modelData.severity) : Kirigami.Theme.textColor
+                litColor: root.getUsageColor(modelData.percent, root.useTimeAware ? modelSegMeter.limitTimePct : undefined, modelData.severity)
+                numberColor: root.useTimeAware ? root.getUsageColor(modelData.percent, modelSegMeter.limitTimePct, modelData.severity) : Kirigami.Theme.textColor
                 stacked: compact.inVerticalPanel
                 segmentWidth: compact.segmentWidth
                 segmentHeight: compact.segmentHeight
@@ -559,13 +565,15 @@ Item {
         Repeater {
             model: root.modelLimits
             delegate: UsageRing {
+                id: modelRingItem
+                readonly property real limitTimePct: root.modelTimePct(modelData)
                 visible: root.showUsageStats && root.effectivePanelStyle === "ring" && root.isModelShownInPanel(modelData.label) && root.metricsVisible
                 Layout.preferredWidth: compact.ringSize
                 Layout.preferredHeight: compact.ringSize
                 opacity: (root.hasTokenError || root.hasRateLimitError) ? 0.5 : root.isStale ? 0.6 : 1.0
                 percent: root.shown(modelData.percent)
-                ringColor: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
-                markerRel: root.useTimeAware && root.weeklyTimePct >= 0 ? root.shownTime(root.weeklyTimePct) / 100 : -1
+                ringColor: root.getUsageColor(modelData.percent, root.useTimeAware ? modelRingItem.limitTimePct : undefined, modelData.severity)
+                markerRel: root.useTimeAware && modelRingItem.limitTimePct >= 0 ? root.shownTime(modelRingItem.limitTimePct) / 100 : -1
                 lineWidth: compact.ringLineWidth
                 fontScale: compact.ringFontScale
                 centerIcon: (Plasmoid.configuration.ringCenter || "percent").indexOf("logo") === 0

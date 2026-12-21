@@ -120,7 +120,8 @@ function applyLimits(u, limits) {
             isActive: !!entry.is_active,
             resetsAt: parseIsoMs(entry.resets_at),
             severity: entry.severity ? String(entry.severity) : "",
-            scope: limitScope(entry)
+            scope: limitScope(entry),
+            group: entry.group ? String(entry.group) : ""
         })
     }
 }
@@ -181,9 +182,9 @@ function parseOauthUsage(data) {
         for (var k in keep) u[k] = keep[k]
     } else {
         if (data.seven_day_sonnet) u.modelLimits.push({ label: "Sonnet", percent: num(data.seven_day_sonnet.utilization),
-                                                        isActive: false, resetsAt: 0, severity: "", scope: "model" })
+                                                        isActive: false, resetsAt: 0, severity: "", scope: "model", group: "weekly" })
         if (data.seven_day_opus) u.modelLimits.push({ label: "Opus", percent: num(data.seven_day_opus.utilization),
-                                                      isActive: false, resetsAt: 0, severity: "", scope: "model" })
+                                                      isActive: false, resetsAt: 0, severity: "", scope: "model", group: "weekly" })
     }
     var nonModelKeys = ["oauth_apps", "cowork", "omelette"]
     for (var key in data) {

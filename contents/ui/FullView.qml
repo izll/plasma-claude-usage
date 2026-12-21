@@ -325,12 +325,13 @@ Item {
                     model: root.modelUsage.length > 0 ? root.modelUsage : root.modelLimits
                     delegate: ModelRow {
                         required property var modelData
+                        readonly property string resetCountdown: root.modelUsage.length > 0 ? "" : root.limitResetNote(modelData)
                         label: root.modelUsage.length > 0 ? modelData.name : modelData.label
                         active: root.modelUsage.length === 0 && !!modelData.isActive
-                        note: root.modelUsage.length > 0 ? "" : root.limitResetNote(modelData)
+                        note: resetCountdown !== "" ? i18n.tr("resets in") + " " + resetCountdown : ""
                         percent: root.shown(modelData.percent)
                         barColor: (root.modelUsage.length > 0 && modelData.key === "fable")
-                            ? "#D97757" : root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
+                            ? "#D97757" : root.getUsageColor(modelData.percent, root.useTimeAware ? root.modelTimePct(modelData) : undefined, modelData.severity)
                         barHeight: full.barHeight
                     }
                 }

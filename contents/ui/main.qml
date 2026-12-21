@@ -1424,7 +1424,9 @@ PlasmoidItem {
                     model: root.modelLimits
 
                     ColumnLayout {
+                        id: classicModelBlock
                         required property var modelData
+                        readonly property real limitTimePct: root.modelTimePct(modelData)
                         Layout.fillWidth: true
                         spacing: Kirigami.Units.smallSpacing
 
@@ -1438,7 +1440,7 @@ PlasmoidItem {
                             Item { Layout.fillWidth: true }
                             PlasmaComponents.Label {
                                 text: Math.round(root.shown(modelData.percent)) + "%"
-                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
+                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? classicModelBlock.limitTimePct : undefined, modelData.severity)
                                 font.bold: true
                             }
                         }
@@ -1454,11 +1456,11 @@ PlasmoidItem {
                                 width: parent.width * Math.min(root.shown(modelData.percent) / 100, 1)
                                 height: parent.height
                                 radius: root.classicBarHeight / 2
-                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? root.weeklyTimePct : undefined, modelData.severity)
+                                color: root.getUsageColor(modelData.percent, root.useTimeAware ? classicModelBlock.limitTimePct : undefined, modelData.severity)
                             }
                             Rectangle {
-                                visible: root.useTimeAware && root.weeklyTimePct >= 0
-                                x: parent.width * Math.min(root.shownTime(root.weeklyTimePct) / 100, 1) - width / 2
+                                visible: root.useTimeAware && classicModelBlock.limitTimePct >= 0
+                                x: parent.width * Math.min(root.shownTime(classicModelBlock.limitTimePct) / 100, 1) - width / 2
                                 y: -Math.round(2 * root.metricsScale)
                                 width: Math.max(2, Math.round(2 * root.metricsScale))
                                 height: parent.height + Math.round(4 * root.metricsScale)
@@ -2113,6 +2115,16 @@ PlasmoidItem {
             since: since,
             workdaysLeft: total - done + (counts(today) ? 1 : 0)
         }
+    }
+
+    // Elapsed-time percentage for a model limit, using its own reset window
+    // when present (5h if group === "session", otherwise 7d).
+    function modelTimePct(entry) {
+        if (entry && entry.resetsAt > 0) {
+            var periodMs = entry.group === "session" ? 18000000 : 604800000
+            return elapsedPct(new Date(entry.resetsAt), periodMs)
+        }
+        return root.weeklyTimePct
     }
 
     function elapsedPct(resetTime, periodMs) {
