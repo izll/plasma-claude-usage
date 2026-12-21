@@ -136,7 +136,7 @@ function parseExtra(extra) {
     e.enabled = !!extra.is_enabled && (hasLimit || e.unlimited)
     e.usedCents = num(extra.used_credits)
     e.limitCents = hasLimit ? limit : 0
-    e.currency = extra.currency ? String(extra.currency) : "USD"
+    e.currency = extra.currency ? String(extra.currency).toUpperCase() : "USD"
     e.decimals = typeof extra.decimal_places === "number" ? extra.decimal_places : currencyDecimals(e.currency)
     e.disabledReason = (!extra.is_enabled && !extra.user_disabled && extra.disabled_reason)
         ? String(extra.disabled_reason) : ""
