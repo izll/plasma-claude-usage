@@ -167,7 +167,7 @@ Claude Code is not signed in for the folder the widget uses. Check and sign in:
 claude auth status
 claude auth login
 ```
-The popup's **Sign in** button runs `claude auth login` in a terminal. While signed out the widget checks `claude auth status` every minute, so the usage comes back by itself. With a **Claude config folder** set, sign in with `CLAUDE_CONFIG_DIR=<that folder> claude auth login`.
+The popup's **Sign in** button runs `claude auth login` in a terminal: the one set in System Settings > Default Applications (kitty, Alacritty, Ghostty, foot, WezTerm or xterm), otherwise the first of Konsole, GNOME Terminal, Xfce Terminal and xterm. **Open Claude** and the update button use the same terminal. While signed out the widget checks `claude auth status` every minute, so the usage comes back by itself. With a **Claude config folder** set, sign in with `CLAUDE_CONFIG_DIR=<that folder> claude auth login`.
 
 ### "Claude Code not installed" error
 

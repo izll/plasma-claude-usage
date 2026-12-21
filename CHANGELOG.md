@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Limit severity whitelist**: `severityLevel()` now raises usage colours only for known warning/critical values (`warning`, `critical`, `exceeded`, case-insensitive) and treats unknown values as `0`, so future benign server values cannot turn meters red ([#62](https://github.com/izll/plasma-claude-usage/pull/62), thanks @gdevenyi)
 - **Extra usage currency normalisation and account-switch reset**: upper-cases currency codes from the API/report and cache, and resets `extra*` fields when switching Claude config folders so a switched account without cache never shows the previous account's extra usage ([#63](https://github.com/izll/plasma-claude-usage/pull/63), thanks @gdevenyi)
+- **Default terminal**: Sign in, Open Claude and the update button open the terminal set in System Settings > Default Applications when it is kitty, alacritty, ghostty, foot, wezterm or xterm: the widget reads `TerminalApplication` from `kdeglobals` and passes the command after `-e`. With any other terminal, or without that setting, the first installed of konsole, gnome-terminal, xfce4-terminal and xterm opens ([#49](https://github.com/izll/plasma-claude-usage/pull/49), thanks @noctuum)
 
 ## [3.0.0] - 2026-12-15
 
