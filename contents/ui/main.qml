@@ -1240,9 +1240,10 @@ PlasmoidItem {
                     RowLayout {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
-                            text: i18n.tr("Session (5hr)") + (root.sessionActive ? " ●" : "")
+                            text: i18n.tr("Session (5hr)")
                             font.bold: true
                         }
+                        ActiveLimitDot { visible: root.sessionActive }
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
                             text: Math.round(root.shown(root.sessionUsagePercent)) + "%"
@@ -1291,9 +1292,10 @@ PlasmoidItem {
                     RowLayout {
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
-                            text: i18n.tr("Weekly (7day)") + (root.weeklyActive ? " ●" : "")
+                            text: i18n.tr("Weekly (7day)")
                             font.bold: true
                         }
+                        ActiveLimitDot { visible: root.weeklyActive }
                         Item { Layout.fillWidth: true }
                         PlasmaComponents.Label {
                             text: Math.round(root.shown(root.weeklyUsagePercent)) + "%"
@@ -1429,9 +1431,10 @@ PlasmoidItem {
                         RowLayout {
                             Layout.fillWidth: true
                             PlasmaComponents.Label {
-                                text: modelData.label + (modelData.isActive ? " ●" : "")
+                                text: modelData.label
                                 font.bold: true
                             }
+                            ActiveLimitDot { visible: !!modelData.isActive }
                             Item { Layout.fillWidth: true }
                             PlasmaComponents.Label {
                                 text: Math.round(root.shown(modelData.percent)) + "%"
