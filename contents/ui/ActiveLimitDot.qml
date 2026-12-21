@@ -27,6 +27,9 @@ Item {
 
     HoverHandler { id: dotHover }
 
+    Accessible.role: Accessible.Indicator
+    Accessible.name: i18n.tr("Limit that applies now")
+
     QQC2.ToolTip.visible: dotHover.hovered
     QQC2.ToolTip.text: i18n.tr("Limit that applies now")
     QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay

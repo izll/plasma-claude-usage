@@ -24,6 +24,9 @@ RowLayout {
 
     RowLayout {
         Layout.preferredWidth: Kirigami.Units.gridUnit * 3.5
+        // A layout with a fillWidth child fills by default: keep the name column
+        // at its width so the bar does not shrink to nothing.
+        Layout.fillWidth: false
         spacing: Kirigami.Units.smallSpacing / 2
 
         PlasmaComponents.Label {
