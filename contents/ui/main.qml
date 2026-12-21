@@ -169,6 +169,18 @@ PlasmoidItem {
     readonly property bool metricsVisible: root.errorMsg === "" || root.hasTokenError || root.hasRateLimitError || root.hasNetworkError
 
     property var tokenStats: []
+    property var modelTokenBuckets: []  // [{hour, model, tokens}] from scan_tokens.sh (-mtime -8)
+    property var modelTokens: []  // [{name, tokens, share}] - local per-model tokens in the weekly window
+    property string activeModelScanCmd: ""
+    readonly property var pieColors: [
+        "#D97757", "#6C9BD1", "#7FB069", "#B983D8", "#E0C060",
+        "#5BB5A2", "#E07A9A", "#A89070", "#7B8CDE", "#D49A6A"
+    ]
+    function pieColor(index) {
+        if (index < root.pieColors.length) return root.pieColors[index]
+        return Qt.hsla(((index - root.pieColors.length) * 0.61803398875) % 1, 0.55, 0.58, 1.0).toString()
+    }
+    onWeeklyResetTimeChanged: rebuildModelTokens()
     property bool sessionActive: false  // is_active: the limit that binds right now
     property bool weeklyActive: false
     property string sessionSeverity: ""  // server-side level from the limits array, e.g. "normal"
@@ -494,6 +506,8 @@ PlasmoidItem {
             usageRunner.connectedSources = []
             root.usageRunInFlight = false
             usageRunWatchdog.stop()
+            modelUsageReader.connectedSources = []
+            root.activeModelScanCmd = ""
 
             root.accountEmail = ""
             root.wasSignedIn = false
@@ -518,6 +532,8 @@ PlasmoidItem {
             root.extraCurrency = "USD"
             root.extraDecimals = 2
             root.extraDisabledReason = ""
+            root.modelTokenBuckets = []
+            root.modelTokens = []
             // An instance with its own account keeps its own row; whatever it
             // holds belongs to the previous account.
             dropConfigCache()
@@ -593,6 +609,8 @@ PlasmoidItem {
     readonly property string usageForceCmd: root.usageCmdPrefix + " force"
     readonly property string usageAuthCmd: root.usageCmdPrefix + " auth"
     readonly property string usageWhichCmd: root.usageCmdPrefix + " which"
+    readonly property string tokenScanScriptPath: Qt.resolvedUrl("../scripts/scan_tokens.sh").toString().replace("file://", "")
+    readonly property string tokenScanCmd: claudeDirEnvPrefix() + "sh " + shQuote(root.tokenScanScriptPath)
 
     // Every instance pointed at its own account keeps its own cache, so usage,
     // plan and trend history never leak between accounts. The default instance
@@ -777,6 +795,65 @@ PlasmoidItem {
         var today = new Date().toISOString().substring(0, 10)
         var script = "bash -c 'find \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects\" -name \"*.jsonl\" -mtime -2 -printf \"%T@ %p\\n\" 2>/dev/null | sort -rn | head -50 | cut -d\" \" -f2- | while read f; do grep -F '\\''\"timestamp\":\"" + today + "'\\'' \"$f\" 2>/dev/null | grep -o '\\''\"model\":\"[^\"]*\".*\"input_tokens\":[0-9]*.*\"output_tokens\":[0-9]*'\\''; done | sed -E '\\''s/.*\"model\":\"([^\"]*)\".*\"input_tokens\":([0-9]+).*\"output_tokens\":([0-9]+).*/\\1|\\2|\\3|0|0/'\\'' 2>/dev/null; true'"
         tokenStatsReader.connectSource(claudeDirEnvPrefix() + script)
+        scanModelUsage()
+    }
+
+    // Aggregates per-model token usage from local Claude Code transcripts
+    // via scan_tokens.sh (hourly buckets over the last 8 days, constant command).
+    // Machine-local CLI usage only; does not include claude.ai web/desktop.
+    Plasma5Support.DataSource {
+        id: modelUsageReader
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: function(sourceName, data) {
+            var stdout = (data["stdout"] || "").trim()
+            disconnectSource(sourceName)
+            if (sourceName !== root.activeModelScanCmd) return
+            var buckets = []
+            if (stdout.length > 0) {
+                var lines = stdout.split("\n")
+                for (var i = 0; i < lines.length; i++) {
+                    var parts = lines[i].split("\t")
+                    if (parts.length !== 3) continue
+                    var tokens = parseInt(parts[2], 10)
+                    if (!isNaN(tokens) && tokens > 0)
+                        buckets.push({ hour: parts[0], model: parts[1], tokens: tokens })
+                }
+            }
+            root.modelTokenBuckets = buckets
+            rebuildModelTokens()
+        }
+    }
+
+    function scanModelUsage() {
+        var cmd = root.tokenScanCmd
+        root.activeModelScanCmd = cmd
+        modelUsageReader.connectSource(cmd)
+    }
+
+    function rebuildModelTokens() {
+        if (!root.weeklyResetTime || root.modelTokenBuckets.length === 0) {
+            root.modelTokens = []
+            return
+        }
+        var startHour = new Date(root.weeklyResetTime.getTime() - 7 * 86400000).toISOString().substring(0, 13)
+        var byName = {}, sum = 0
+        for (var i = 0; i < root.modelTokenBuckets.length; i++) {
+            var b = root.modelTokenBuckets[i]
+            if (b.hour < startHour) continue
+            var name = prettyModelName(b.model)
+            byName[name] = (byName[name] || 0) + b.tokens
+            sum += b.tokens
+        }
+        if (sum <= 0) {
+            root.modelTokens = []
+            return
+        }
+        var arr = []
+        for (var k in byName) arr.push({ name: k, tokens: byName[k], share: byName[k] / sum * 100 })
+        arr.sort(function(a, b) { return b.tokens - a.tokens })
+        root.modelTokens = arr
     }
 
     // Terminal launcher
@@ -1164,7 +1241,7 @@ PlasmoidItem {
 
         function classicCardVisible(id) {
             if (id === "extra") return root.extraVisible
-            if (id === "tokens") return root.tokenStats.length > 0
+            if (id === "tokens") return root.tokenStats.length > 0 || root.modelTokens.length > 0
             if (id === "trend") return root.usageSamples.length >= 2
             if (id === "installations") return root.installations.length > 0
             if (id === "links") return root.parsedQuickLinks.length > 0
@@ -1547,6 +1624,7 @@ PlasmoidItem {
                 spacing: Kirigami.Units.smallSpacing
 
                 PlasmaComponents.Label {
+                    visible: root.tokenStats.length > 0
                     text: i18n.tr("Token Stats (Today)")
                     font.bold: true
                     font.pixelSize: Kirigami.Theme.smallFont.pixelSize
@@ -1569,6 +1647,8 @@ PlasmoidItem {
                         }
                     }
                 }
+
+                TokenPie { Layout.fillWidth: true }
             }
         }
 
@@ -1854,7 +1934,7 @@ PlasmoidItem {
                     // Dynamic classic sections via cardOrder
                     Repeater {
                         model: {
-                            void(root.extraVisible, root.tokenStats, root.usageSamples, root.installations, root.parsedQuickLinks)
+                            void(root.extraVisible, root.tokenStats, root.modelTokens, root.usageSamples, root.installations, root.parsedQuickLinks)
                             return fullRepItem.classicCardOrder.filter(function(c) {
                                 return c.enabled && fullRepItem.classicCardComponents[c.id] !== undefined && fullRepItem.classicCardVisible(c.id)
                             })

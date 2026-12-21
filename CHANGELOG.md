@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tokens by Model pie chart**: scans local Claude Code session transcripts (`projects/**/*.jsonl`) on the 15-minute token-stats timer using a pure shell/awk script (`scan_tokens.sh`, no Python required) and shows per-model token share (input + output + cache creation tokens, excluding cache reads) for the current 7-day limit window inside the Tokens section of both popups ([#54](https://github.com/izll/plasma-claude-usage/pull/54), thanks @gdevenyi)
+
+### Changed
+
+- **Localised extra usage disabled reasons**: translates known `disabled_reason` codes (`out_of_credits`, `spend_limit_reached`, `billing_disabled`) in all 15 languages, falling back to replacing underscores with spaces for unknown codes ([#64](https://github.com/izll/plasma-claude-usage/pull/64), thanks @gdevenyi)
+- **Active limit indicator**: draws the active limit dot in the theme accent colour with a "Limit that applies now" tooltip (all 15 languages) so it is visually distinct from the service-status dot, and places it outside the elided model name in the card popup so long names do not clip the dot ([#65](https://github.com/izll/plasma-claude-usage/pull/65), thanks @gdevenyi)
+- **Per-model reset note layout and own time window**: moves the card popup's per-model reset countdown onto its own subline prefixed with "resets in" so progress bars stay aligned, and uses each model limit's own reset window (`resetsAt` / `group`) for time-proportional colour and elapsed-time markers across panel styles and popups ([#66](https://github.com/izll/plasma-claude-usage/pull/66), thanks @gdevenyi)
+
 ### Fixed
 
-- **Limit severity whitelist**: `severityLevel()` now raises usage colours only for known warning/critical values (`warning`, `critical`, `exceeded`, case-insensitive) and treats unknown values as `0`, so future benign server values cannot turn meters red.
+- **Limit severity whitelist**: `severityLevel()` now raises usage colours only for known warning/critical values (`warning`, `critical`, `exceeded`, case-insensitive) and treats unknown values as `0`, so future benign server values cannot turn meters red ([#62](https://github.com/izll/plasma-claude-usage/pull/62), thanks @gdevenyi)
+- **Extra usage currency normalisation and account-switch reset**: upper-cases currency codes from the API/report and cache, and resets `extra*` fields when switching Claude config folders so a switched account without cache never shows the previous account's extra usage ([#63](https://github.com/izll/plasma-claude-usage/pull/63), thanks @gdevenyi)
 
 ## [3.0.0] - 2026-12-15
 
