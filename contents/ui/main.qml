@@ -171,6 +171,17 @@ PlasmoidItem {
     property var tokenStats: []
     property var modelTokenBuckets: []  // [{hour, model, tokens}] from scan_tokens.sh (-mtime -8)
     property var modelTokens: []  // [{name, tokens, share}] - local per-model tokens in the weekly window
+    // Popup tab "Token chart": off hides the pie and skips the transcript scan behind it.
+    readonly property bool showTokenPie: Plasmoid.configuration.showTokenPie !== false
+    onShowTokenPieChanged: {
+        if (root.showTokenPie) {
+            scanModelUsage()
+        } else {
+            root.activeModelScanCmd = ""
+            root.modelTokenBuckets = []
+            root.modelTokens = []
+        }
+    }
     property string activeModelScanCmd: ""
     readonly property var pieColors: [
         "#D97757", "#6C9BD1", "#7FB069", "#B983D8", "#E0C060",
@@ -827,6 +838,7 @@ PlasmoidItem {
     }
 
     function scanModelUsage() {
+        if (!root.showTokenPie) return
         var cmd = root.tokenScanCmd
         root.activeModelScanCmd = cmd
         modelUsageReader.connectSource(cmd)

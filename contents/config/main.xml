@@ -158,5 +158,9 @@
             <label>Enable scrollable content in card popup</label>
             <default>false</default>
         </entry>
+        <entry name="showTokenPie" type="Bool">
+            <label>Show the tokens-by-model pie chart in Today's Tokens (off also skips the transcript scan behind it)</label>
+            <default>true</default>
+        </entry>
     </group>
 </kcfg>

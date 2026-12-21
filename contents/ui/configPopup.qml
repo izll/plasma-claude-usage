@@ -16,6 +16,7 @@ KCM.SimpleKCM {
     property string cfg_language
     property string cfg_popupStyle
     property bool cfg_scrollableContent
+    property bool cfg_showTokenPie
     property double cfg_backgroundOpacity
     property string cfg_cardOrder
     property string cfg_quickLinks
@@ -143,6 +144,13 @@ KCM.SimpleKCM {
             text: tr("Enable scrollable content")
             checked: cfg_scrollableContent
             onToggled: cfg_scrollableContent = checked
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: tr("Token chart:")
+            text: tr("Show Tokens by Model in Today's Tokens")
+            checked: cfg_showTokenPie
+            onToggled: cfg_showTokenPie = checked
         }
 
         RowLayout {

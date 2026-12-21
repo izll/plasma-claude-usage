@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Tokens by Model pie chart**: scans local Claude Code session transcripts (`projects/**/*.jsonl`) on the 15-minute token-stats timer using a pure shell/awk script (`scan_tokens.sh`, no Python required) and shows per-model token share (input + output + cache creation tokens, excluding cache reads) for the current 7-day limit window inside the Tokens section of both popups ([#54](https://github.com/izll/plasma-claude-usage/pull/54), thanks @gdevenyi)
+- **Token chart setting** (Popup tab → Token chart): turns the tokens-by-model pie in Today's Tokens on or off. On by default; off also skips the transcript scan behind it
 
 ### Changed
 
