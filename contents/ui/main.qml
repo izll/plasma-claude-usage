@@ -917,6 +917,14 @@ PlasmoidItem {
         }
     }
 
+    // Counts the next poll from this one. Otherwise a tick within
+    // minFetchIntervalMs of a manual refresh is skipped and the data waits a
+    // whole extra interval (30 minutes while Claude Code is not running). Not
+    // started here when it is stopped: rate limits and usageUnsafe keep it off.
+    function restartPollInterval() {
+        if (refreshTimer.running) refreshTimer.restart()
+    }
+
     function runUsageReport(force) {
         if (root.usageRunInFlight) {
             console.log("Claude Usage: usage run already in flight, skipping")
@@ -934,6 +942,7 @@ PlasmoidItem {
         }
         root.lastFetchTime = now
         root.usageRunInFlight = true
+        restartPollInterval()
         usageRunWatchdog.restart()
         if (root.proxyUrl && !root.proxyIsHttp && !root.socksProxyNoted) {
             root.socksProxyNoted = true
@@ -1046,6 +1055,7 @@ PlasmoidItem {
             return
         }
         root.lastFetchTime = now
+        restartPollInterval()
 
         var url = root.baseUrl + "/api/oauth/usage"
         var xhr = new XMLHttpRequest()
